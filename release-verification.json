@@ -1,0 +1,19 @@
+{
+  "version": "3.0.1",
+  "targetPlatform": "Windows x64",
+  "packagedCore": "Codex-Antigravity collaboration only",
+  "pythonRegressionTests": 52,
+  "pythonRegressionResult": "passed",
+  "desktopIpcTransportTests": "passed",
+  "windowsPowerShell51Installer": "passed",
+  "automaticNodeDiscoveryWithoutPath": "passed",
+  "isolatedProfileInstall": "passed",
+  "unicodeAndSpaceInInstallPath": "passed",
+  "preservesOtherMcpServers": true,
+  "preservesExistingSettingsAndInstructions": true,
+  "preservesMessageStateOnReinstall": true,
+  "mcpStdioTools": ["codex_conversations", "codex_send_message"],
+  "runtimeBinariesBundled": false,
+  "personalAccountOrConversationStateIncluded": false,
+  "installationTestMethod": "Isolated user directories on the build machine"
+}

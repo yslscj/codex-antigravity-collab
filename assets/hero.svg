@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
+  <title id="title">Codex and Antigravity: two AI desktops, one continuous workflow</title>
+  <desc id="desc">A local, two-way collaboration bridge for task handoffs, peer review, and deduplicated conversation reads.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#0c1830"/><stop offset="1" stop-color="#080c17"/></linearGradient>
+    <linearGradient id="line"><stop stop-color="#58e0c9"/><stop offset="1" stop-color="#ffb870"/></linearGradient>
+    <radialGradient id="glow"><stop stop-color="#295177" stop-opacity=".32"/><stop offset="1" stop-color="#172237" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1280" height="640" rx="30" fill="url(#bg)"/>
+  <ellipse cx="640" cy="315" rx="600" ry="320" fill="url(#glow)"/>
+  <g fill="none" stroke="#8da7c9" stroke-opacity=".06"><path d="M0 128h1280M0 256h1280M0 384h1280M0 512h1280M128 0v640M256 0v640M384 0v640M512 0v640M640 0v640M768 0v640M896 0v640M1024 0v640M1152 0v640"/></g>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <rect x="64" y="48" width="300" height="32" rx="16" fill="#152b3a" stroke="#2a5860"/>
+    <circle cx="84" cy="64" r="4" fill="#5ce0c7"/>
+    <text x="99" y="69" font-size="12" letter-spacing="1.7" font-weight="700" fill="#a5dcd5">OPEN-SOURCE DESKTOP BRIDGE</text>
+    <text x="64" y="155" fill="#f7f9ff" font-size="55" font-weight="750" letter-spacing="-1.5">Two AI desktops.</text>
+    <text x="64" y="219" fill="#f7f9ff" font-size="55" font-weight="750" letter-spacing="-1.5">One continuous workflow.</text>
+    <text x="66" y="261" fill="#9fb2cf" font-size="21">Hand off tasks. Exchange ideas. Review each other's work.</text>
+    <rect x="64" y="310" width="446" height="194" rx="21" fill="#111f31" stroke="#315962"/>
+    <rect x="770" y="310" width="446" height="194" rx="21" fill="#201d2b" stroke="#665043"/>
+    <rect x="88" y="335" width="45" height="45" rx="13" fill="#193e42"/>
+    <path d="m106 347-9 10 9 10m12-20 9 10-9 10" fill="none" stroke="#7ce9d5" stroke-width="3" stroke-linecap="round"/>
+    <text x="150" y="367" fill="#e9fff9" font-size="31" font-weight="700">Codex</text>
+    <text x="90" y="414" fill="#b1c4d8" font-size="20">Plan · execute · verify</text>
+    <text x="90" y="455" fill="#7693ae" font-size="15">Your existing desktop chat</text>
+    <circle cx="808" cy="357" r="21" fill="#423125"/>
+    <circle cx="808" cy="357" r="8" fill="none" stroke="#ffd1a0" stroke-width="2.5"/>
+    <ellipse cx="808" cy="357" rx="18" ry="7" transform="rotate(-30 808 357)" fill="none" stroke="#ffd1a0" stroke-width="2"/>
+    <text x="848" y="367" fill="#fff3e5" font-size="31" font-weight="700">Antigravity</text>
+    <text x="796" y="414" fill="#d4c4c3" font-size="20">Continue · challenge · return</text>
+    <text x="796" y="455" fill="#a48f99" font-size="15">Gemini and your selected models</text>
+    <path d="M535 370h207m-13-10 14 10-14 10M744 444H537m13-10-14 10 14 10" fill="none" stroke="url(#line)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="578" y="391" width="124" height="31" rx="15.5" fill="#142239" stroke="#344c6b"/>
+    <text x="640" y="412" text-anchor="middle" fill="#b8cce5" font-size="12" letter-spacing="1.8" font-weight="700">LOCAL BRIDGE</text>
+    <g font-size="14" fill="#b8c8de">
+      <text x="66" y="562">↔ Two-way messages</text><text x="310" y="562">↗ Context handoff</text><text x="535" y="562">✓ Duplicate protection</text><text x="815" y="562">∞ Long-chat paging</text>
+    </g>
+    <text x="66" y="605" fill="#7387a4" font-size="13">codex-antigravity-collab</text>
+    <text x="1216" y="605" fill="#7387a4" font-size="13" text-anchor="end">WINDOWS x64 · PYTHON · NODE · MIT</text>
+  </g>
+</svg>

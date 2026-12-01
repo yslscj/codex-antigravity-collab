@@ -1,0 +1,35 @@
+# Troubleshooting / 常见问题
+
+## Node runtime unavailable
+
+Run `Install.ps1 -Check`. The `CODEX_PEER_NODE` value in Antigravity's `codex-reader` MCP configuration must point to an existing `node.exe` version 22 or newer. Reinstall with `-NodePath 'C:\path\node.exe'` if needed, then restart the MCP service. Editing configuration on disk does not prove that an already-running service loaded it.
+
+After repair, use the **original** request ID. A known pre-dispatch runtime failure can be resumed by receipt/wait. Do not generate new IDs for uncertain sends.
+
+## Sidecar offline
+
+The standalone Antigravity desktop must be open. Restart it once after first installation so the `codex-collab` sidecar is loaded. Run the skill's `health` command. Do not start `serve` manually as a substitute for the app's sidecar host.
+
+## Target busy, closed, or not loaded
+
+`queued` is not yet delivery. Keep the same request ID and use receipt/wait. The bridge can attempt to open the selected Codex chat through its desktop link. It waits for an idle target rather than interrupting its current work.
+
+## Gemini says the plugin is read-only
+
+Conversation reads and writes are separate tools. Confirm that `codex-reader` exposes **both** `codex_conversations` and `codex_send_message`, and restart the service after upgrading. Search the exact destination title before sending.
+
+## Complete conversation vs. duplicate context
+
+When the human requests the whole conversation, set `full=true` throughout the same handoff and follow new `nextCursor` values until `complete=true`. Do not rotate `handoffId`, repeatedly reuse a consumed cursor, or submit the same whole-chat read to poll for a reply. Use message receipts for message replies.
+
+## Source store or desktop compatibility errors
+
+Run the self-check and include Codex/Antigravity versions in an issue. Local desktop APIs and projection formats can change. A source-read error is distinct from a context budget or a failed task in the other application.
+
+## Before posting an issue
+
+Share the failing action, state, app versions, and redacted error. Remove conversation text, account files, authentication tokens, database files, and private server details. The self-check does not send chat messages:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -Check
+```

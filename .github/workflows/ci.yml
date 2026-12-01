@@ -1,0 +1,65 @@
+name: Windows checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify packaged files
+        run: python scripts/build_manifest.py --check
+      - name: Python regression and isolated installation tests
+        shell: pwsh
+        run: |
+          $env:PYTHONDONTWRITEBYTECODE = '1'
+          $env:PYTHONPATH = Join-Path $PWD 'server'
+          $env:COLLAB_TEST_NODE = (Get-Command node).Source
+          python -m unittest discover -s tests -p 'test_*.py'
+      - name: Desktop IPC transport tests
+        run: node tests/codex_peer_test.mjs
+
+  release:
+    needs: windows
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-v3.0.1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Publish verified Windows package if this version is new
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v3.0.1 --repo $env:GITHUB_REPOSITORY --json tagName
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          python scripts/build_release.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh release create v3.0.1 `
+            dist/Codex-Antigravity-Collab-v3.0.1-Windows.zip `
+            dist/Codex-Antigravity-Collab-v3.0.1-Windows.zip.sha256 `
+            --repo $env:GITHUB_REPOSITORY `
+            --target $env:GITHUB_SHA `
+            --title "v3.0.1 · Two AI desktops. One continuous workflow." `
+            --notes-file docs/RELEASE-v3.0.1.md `
+            --latest

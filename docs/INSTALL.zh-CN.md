@@ -1,0 +1,66 @@
+# Codex ↔ 反重力协作修复版 v3.0.1
+
+这是 Windows x64 上 **Codex 桌面版与 Antigravity（反重力）独立桌面版**的双向协作包。包含已修复的消息发送、回执回读、长对话去重读取和 Node 路径问题；不需要安装 DSH。
+
+## 安装
+
+1. 在朋友自己的电脑安装并登录 Codex 桌面版和反重力独立桌面版。
+2. 完整解压本包，在解压目录打开 PowerShell，运行：
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1
+   ```
+
+3. 按输出提示，在反重力「自定义扩展 → 已安装 → MCP 服务 → codex-reader → 更多操作」重启该服务；再完整退出并重新打开反重力一次，加载 Codex → 反重力的后台协作桥。在 Codex 发起一个新回合以加载协作说明。
+
+安装器会寻找 Python 3.10+ 和 Node 22+（包括已安装 Codex 的运行环境），把 Node 与需要的 DLL 复制到本插件固定目录，并在配置中写入完整路径。**不从网络下载软件，不依赖反重力继承 Codex 的 PATH。** 本包不附带解释器二进制文件。
+
+若自动查找失败，指定朋友电脑上实际存在的路径：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath 'C:\path\python.exe' -NodePath 'C:\path\node.exe'
+```
+
+没有可用环境时，先安装 Python 3.10+ 和 Node.js 22+，重新打开 PowerShell 后重试。原生 Windows 的协作接口用于本机桌面聊天；本包不连接 Gemini 网页版或 ChatGPT 网页版。
+
+## 安装后怎样使用
+
+在 Codex 中说：
+
+> 用反重力接手这项任务，在原对话继续，完成后回读并核查结果。
+
+在反重力中说：
+
+> 搜索 Codex 中「我的项目」这个聊天，读取当前进度，把你的意见发给它，收到回复后继续讨论。
+
+反重力使用 `codex_conversations` 搜索/读取，使用 `codex_send_message` 发送/查回执。Codex 使用安装的 `codex-antigravity-collab` 技能通过后台桥派发与回读。已有聊天沿用实际模型；指定新模型时先使用反重力当前支持的完整型号。
+
+用户明确要求完整读取时使用 `full=true`，沿原 `handoffId` 和 `nextCursor` 读到 `complete=true`。完整模式没有普通交接的累计字符/次数上限；已交付片段仍然去重。
+
+每项任务保留一个 `handoffId`，每条消息保留一个 `requestId`。同编号同正文的重试只返回原回执；目标忙时排队；回执只交付该消息对应的新答复。`uncertain` 时不换编号重发。Node 缺失导致的明确未发送错误，在运行环境修好后可用原编号 `receipt/wait` 恢复。
+
+## 配置与自检
+
+安装默认写入当前用户目录：
+
+- `%LOCALAPPDATA%\CodexAntigravityCollab`：程序、固定 Node 运行环境和本机新建的协作状态。
+- `~/.gemini/config/mcp_config.json`：合并 `codex-reader`，保留其他服务。
+- `~/.gemini/config/config.json`：添加本插件两个工具的精确授权，保留其他设置。
+- `~/.gemini/config/sidecars/codex-collab/sidecar.json`：Codex → 反重力的后台桥。
+- `~/.gemini/config/rules/codex-conversations.md`：反重力使用说明。
+- `~/.codex/skills/codex-antigravity-collab`：Codex 协作技能。
+- `~/.codex/AGENTS.md`：加入一段有标记的协作入口与授权继承规则，保留原文。可用 `-NoGlobalInstructions` 跳过此项。
+
+所有将修改的配置都有备份，位置显示在安装结果的 `backup` 字段。重复安装会保留原来的读取去重与消息回执状态。已在 Gemini/反重力由用户明确确认的同一任务授权，接续时直接沿用；交接保留源聊天及确认记录。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -Check
+```
+
+自检验证 Node、MCP 启动和两个工具定义，不发送聊天消息。出现 Node 报错时查看配置中 `CODEX_PEER_NODE` 是否为存在的完整路径，并重启 MCP 服务。
+
+## 本包内容
+
+核心程序来自当前实际运行并完成双向互审的 v3.0.1 修复版；安装器已改为按接收者电脑自动生成路径。回归用例位于 `tests/`，文件摘要在 `SHA256SUMS.txt`。不包含作者的聊天、账户文件、访问令牌、服务器资料、历史数据库、派发队列或运行日志。
+
+原 IPC 协作代码的来源和 MIT 许可保存在 `NOTICE.md`、`LICENSE`。
