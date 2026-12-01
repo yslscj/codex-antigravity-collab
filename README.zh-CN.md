@@ -3,6 +3,8 @@
 <h1 align="center">Codex ↔ 反重力</h1>
 <p align="center"><strong>让两个 AI 桌面，真正接着干。</strong><br>双向消息 · 任务接续 · 互相审查 · 长对话去重读取</p>
 
+<p align="center"><a href="https://github.com/yslscj/codex-antigravity-collab/actions/workflows/ci.yml"><img alt="Windows 自动检查" src="https://github.com/yslscj/codex-antigravity-collab/actions/workflows/ci.yml/badge.svg?branch=main"></a></p>
+
 <p align="center"><a href="README.md">English</a> · <a href="https://github.com/yslscj/codex-antigravity-collab/releases/latest">下载 Windows 安装包</a> · <a href="docs/INSTALL.zh-CN.md">完整安装说明</a> · <a href="docs/TROUBLESHOOTING.md">常见问题</a></p>
 
 把任务从 Codex 交给反重力，让 Gemini 结合已有上下文继续做，再把意见发回原来的 Codex 聊天。双方可以追问、互审和修正，你能沿着同一项任务看清来回过程。

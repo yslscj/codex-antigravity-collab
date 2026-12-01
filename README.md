@@ -4,6 +4,7 @@
 <p align="center"><strong>Turn two AI desktops into a team.</strong><br>Two-way messages, context handoffs, and peer review across your existing Codex and Antigravity chats.</p>
 
 <p align="center">
+  <a href="https://github.com/yslscj/codex-antigravity-collab/actions/workflows/ci.yml"><img alt="Windows checks" src="https://github.com/yslscj/codex-antigravity-collab/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/yslscj/codex-antigravity-collab/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/yslscj/codex-antigravity-collab?color=39bda7&label=download"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-0078d4">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776ab">

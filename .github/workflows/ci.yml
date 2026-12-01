@@ -4,6 +4,15 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish a new release after all checks pass
+        type: boolean
+        default: false
+      release_tag:
+        description: Version tag matching release-verification.json
+        type: string
+        default: v3.0.1
 
 permissions:
   contents: read
@@ -34,12 +43,12 @@ jobs:
 
   release:
     needs: windows
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     permissions:
       contents: write
     concurrency:
-      group: release-v3.0.1
+      group: release-${{ inputs.release_tag }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
@@ -50,16 +59,22 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          gh release view v3.0.1 --repo $env:GITHUB_REPOSITORY --json tagName
+          $version = (Get-Content -Raw release-verification.json | ConvertFrom-Json).version
+          if ($env:RELEASE_TAG -cne "v$version") { throw 'Release tag must match the packaged version.' }
+          $notes = Join-Path 'docs' "RELEASE-$env:RELEASE_TAG.md"
+          if (-not (Test-Path -LiteralPath $notes -PathType Leaf)) { throw 'Release notes are missing.' }
+          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --json tagName
           if ($LASTEXITCODE -eq 0) { exit 0 }
           python scripts/build_release.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          gh release create v3.0.1 `
-            dist/Codex-Antigravity-Collab-v3.0.1-Windows.zip `
-            dist/Codex-Antigravity-Collab-v3.0.1-Windows.zip.sha256 `
+          $archive = "dist/Codex-Antigravity-Collab-$env:RELEASE_TAG-Windows.zip"
+          gh release create $env:RELEASE_TAG `
+            $archive `
+            "$archive.sha256" `
             --repo $env:GITHUB_REPOSITORY `
             --target $env:GITHUB_SHA `
-            --title "v3.0.1 · Two AI desktops. One continuous workflow." `
-            --notes-file docs/RELEASE-v3.0.1.md `
+            --title "$env:RELEASE_TAG · Two AI desktops. One continuous workflow." `
+            --notes-file $notes `
             --latest

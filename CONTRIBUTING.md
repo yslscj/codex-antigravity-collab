@@ -19,3 +19,9 @@ The installer tests use isolated user directories. They start an MCP handshake a
 If you change packaged files, regenerate `SHA256SUMS.txt` with `python scripts/build_manifest.py` before running the installation tests. Avoid adding account files, local runtime binaries, state databases, chat transcripts, or generated logs to Git.
 
 For a pull request, state the concrete failure, the changed behavior, and how you verified it. Preserve request identity across retries and keep peer provenance intact.
+
+## Publish a release
+
+Normal pushes and pull requests run checks without publishing. To publish a version, update the package version and its release notes, regenerate `SHA256SUMS.txt`, then manually run **Windows checks** on `main` with **Publish a new release after all checks pass** enabled. Set `release_tag` to the matching version, such as `v3.0.2`.
+
+Publishing requires successful Windows checks and a tag that matches `release-verification.json`. The ZIP is built from the manifest at the checked commit; its SHA256 is attached to the release. Existing releases are retained unchanged.
