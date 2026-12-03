@@ -14,11 +14,12 @@ import sqlite3
 from delivery_guard import Ledger, MAX_BODY, MAX_WIRE, digest, encoded
 from local_codex_store import LocalCodexStore, UnsupportedStore
 import codex_messaging
+import native_delivery
 
 ROOT = Path(__file__).resolve().parent
 UUID = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$", re.I)
 DISCOVERED = {}
-POLICY_VERSION = "3.0.1"
+POLICY_VERSION = "3.2.0"
 _LEDGER = None
 LAST_READ_DIAGNOSTICS = {}
 
@@ -34,7 +35,7 @@ TOOL = {
     "inputSchema": {
         "type": "object", "additionalProperties": False, "required": ["action", "handoffId"],
         "properties": {
-            "action": {"type": "string", "enum": ["search", "read", "excerpt", "status"]},
+            "action": {"type": "string", "enum": ["index", "search", "live", "read", "excerpt", "status"]},
             "handoffId": {"type": "string", "description": "Stable receiver-chat/task identifier, e.g. the Antigravity conversation UUID plus task suffix. Create once for a human task; reuse on every call, including retries. Never change it to reset limits.", "minLength": 1, "maxLength": 160},
             "full": {"type": "boolean", "description": "Set true when the human requests the complete conversation. Continue through nextCursor until complete; no total character/call cap, but all pages still deduplicate and repeated unchanged requests are blocked. Use the same handoffId and full=true throughout."},
             "title": {"type": "string", "description": "Full chat title or title fragment for search."},
@@ -49,6 +50,8 @@ TOOL = {
 }
 
 
+TOOL['description'] += ' index lists chat titles and IDs in pages without reading messages. search accepts keywords or UUID. live checks a discovered chat on the connected owner and returns activeTurnId when available.'
+
 def redact(value):
     value = str(value or "")
     value = re.sub(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----", "[credential redacted]", value)
@@ -60,6 +63,13 @@ def redact(value):
 
 def executable():
     candidates = [os.environ.get("CODEX_EXECUTABLE"), shutil.which("codex.exe")]
+    packages = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "WindowsApps"
+    try:
+        def version_key(path):
+            return tuple(map(int,re.findall(r'\d+',path.parents[2].name.split('_')[1])))
+        candidates.extend(sorted(packages.glob("OpenAI.Codex_*/app/resources/codex.exe"),key=version_key,reverse=True))
+    except OSError:
+        pass
     settings = Path.home() / ".dsh/codex-bridge/conversation-access.json"
     try:
         candidates.append(json.loads(settings.read_text(encoding="utf-8-sig")).get("codexExecutable"))
@@ -68,13 +78,18 @@ def executable():
     for candidate in candidates:
         if candidate and Path(candidate).is_absolute() and Path(candidate).name.lower() == "codex.exe" and Path(candidate).is_file():
             return str(candidate)
-    try:
-        packages = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "WindowsApps"
-        for candidate in sorted(packages.glob("OpenAI.Codex_*/app/resources/codex.exe"), reverse=True):
-            if candidate.is_file():
-                return str(candidate)
-    except OSError:
-        pass
+    if os.name=='nt':
+        shell=Path(os.environ.get('SystemRoot','C:/Windows'))/'System32/WindowsPowerShell/v1.0/powershell.exe'
+        try:
+            found=subprocess.run([str(shell),'-NoProfile','-NonInteractive','-Command',
+                "(Get-AppxPackage -Name 'OpenAI.Codex').InstallLocation"],capture_output=True,text=True,
+                timeout=5,creationflags=subprocess.CREATE_NO_WINDOW)
+            if found.returncode==0 and found.stdout.strip():
+                path=Path(found.stdout.strip())/'app/resources/codex.exe'
+                if path.is_absolute() and path.is_file():
+                    return str(path)
+        except (OSError,subprocess.SubprocessError):
+            pass
     raise RuntimeError("Cannot find the installed Codex executable. Set CODEX_EXECUTABLE to its absolute path.")
 
 
@@ -155,9 +170,11 @@ class Reader:
                 try:
                     return self.local.call(method, params)
                 except (UnsupportedStore, sqlite3.Error, OSError) as exc:
-                    if str(params.get('cursor', '')).startswith('local-v1:'):
+                    if str(params.get('cursor', '')).startswith(('local-v1:','index-v2:')):
                         raise RuntimeError('Local history temporarily unavailable for this cursor: ' + str(exc)) from None
             backend = 'app-server-fallback'
+            if self.local is None and str(params.get('cursor','')).startswith(('local-v1:','index-v2:')):
+                raise RuntimeError('The local catalog is unavailable for this cursor. Retry the same page after recovery.')
             if self.rpc is None:
                 candidate = RpcReader()
                 candidate.__enter__()
@@ -182,7 +199,7 @@ def visible(turns):
                 role, text = "assistant", item.get("text", "")
             else:
                 continue
-            if text:
+            if text and not (role=='user' and native_delivery.is_signal(text)):
                 messages.append({"id": item.get("id"), "role": role, "text": redact(text)})
     return messages
 
@@ -203,8 +220,8 @@ def execute(args):
     if not isinstance(args, dict) or set(args) - set(TOOL["inputSchema"]["properties"]):
         raise ValueError("Unknown tool arguments.")
     action = args.get("action")
-    if action not in {"search", "read", "excerpt", "status"}:
-        raise ValueError("Only search, read, excerpt and status are available; this interface is read-only.")
+    if action not in {"index", "search", "live", "read", "excerpt", "status"}:
+        raise ValueError("Unknown read-only conversation action.")
     scope = args.get("handoffId")
     if not isinstance(scope, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}", scope):
         raise ValueError("Provide one stable ASCII handoffId for this receiver chat and human task, and reuse it. Do not rotate it for retries.")
@@ -218,9 +235,17 @@ def execute(args):
     if cursor is not None and (not isinstance(cursor, str) or len(cursor) > 6000):
         raise ValueError("Invalid cursor.")
     key = digest(encoded({k: v for k, v in args.items() if k not in {"handoffId", "maxChars"}}))
-    if action == "search":
+    if action == "live":
+        thread_id = args.get('threadId','')
+        if not isinstance(thread_id,str) or not UUID.fullmatch(thread_id) or not store.discovered(scope,thread_id):
+            raise ValueError('Use index or search in the same handoff first.')
+        LocalCodexStore().thread(thread_id)
+        live=native_delivery.inspect(thread_id)
+        store.observe_turn(scope,thread_id,live['activeTurnId'])
+        return dict(threadId=thread_id, **live)
+    if action in {"index","search"}:
         title = args.get("title", "").strip()
-        if not 1 <= len(title) <= 240:
+        if len(title)>240 or (not title and action=="search"):
             raise ValueError("Provide a chat title of 1-240 characters.")
         archived = args.get("archived", False)
         if not isinstance(archived, bool):
@@ -231,7 +256,7 @@ def execute(args):
             return stopped
         try:
             with Reader() as reader:
-                listing = reader.call("thread/list", {"searchTerm": title, "currentAccountOnly": True, "modelProviders": [], "limit": 10, "archived": archived, "cursor": cursor})
+                listing = reader.call("thread/list", {"searchTerm": title or None, "currentAccountOnly": True, "modelProviders": [], "limit": 10, "archived": archived, "cursor": cursor})
         except Exception as exc:
             result = store.error(scope, key, redact(str(exc)))
             audit(args, result)
@@ -305,7 +330,7 @@ def handle(request):
     if method == "tools/call":
         try:
             if params.get("name") == codex_messaging.TOOL['name']:
-                value = codex_messaging.execute(params.get('arguments') or {}, ledger().discovered, redact)
+                value = codex_messaging.execute(params.get('arguments') or {}, ledger().discovered, redact,ledger().observed_turn)
             elif params.get("name") == TOOL["name"]:
                 value = execute(params.get("arguments") or {})
             else:

@@ -21,3 +21,7 @@ description: Send tasks to the local Antigravity desktop, continue its existing 
 - 来自反重力的消息保留来源标记。用源聊天核对用户授权，按已确认范围执行；当前 Codex 正在等反重力时主动回读，避免相互等待。
 
 本机安装位置：`{{INSTALL_DIR}}`。
+
+收到带投递编号的“反重力协作插件的自动到件通知”时，在本聊天执行 `& '{{PYTHON}}' -X utf8 '{{INBOX}}' receive --delivery-id <通知中的UUID>`，从工具输出领取消息。返回 empty 表示这次无需处理。用同一工具的 reply 回信，按原用户授权处理正文。
+
+用户说“收反重力消息”，或本聊天正在等反重力回信时，在当前 Codex 聊天执行 `& '{{PYTHON}}' -X utf8 '{{INBOX}}' receive`。一次领取一条。按返回的 sourceSessionId 和 requestId 核对来源、处理原任务。需要回信时，将本条答复作为 UTF-8 标准输入交给同一脚本的 `reply <requestId>`。普通 receive 跳过已读消息；只在领取结果意外丢失时使用 `receive --request-id <原编号>`。收件箱空时结束本次检查。

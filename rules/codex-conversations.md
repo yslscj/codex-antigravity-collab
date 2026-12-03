@@ -48,6 +48,16 @@ description: 按聊天标题读取本机 Codex 桌面对话，并向指定聊天
 
 ## 向 Codex 发消息、双向讨论（v3.0）
 
+查目录用 `codex_conversations(action=index)`，完整目录用 `full=true` 沿 nextCursor 翻页。按标题、多个关键词或 UUID 查找用 search。同名聊天要按返回的 threadId 区分。目录只返回当前账号的标题和编号。
+
+普通 send 会尝试投递。回执为 inbox 时，用原编号查看 notificationState。started 表示运行服务接受了新轮次，native_queued 表示 Codex 原生队列接受了通知，inbox_read 才表示对方已读。消息已入队时不要再发。如桌面未自动领取，可以在对应 Codex 聊天说“收反重力消息”。旧消息只在用户仍需原任务时用原参数恢复。
+
+等待互审答复时，`wakeStatus=awaiting_turn` 表示投递完成、正在等桌面接手。用原编号继续有界 wait。`turn_started` 表示目标聊天已开始处理这条通知，`pickupStatus=received/replied` 表示实际领取或回信。即使 `initialWakeStatus=failed`，桌面仍可自行接手。只有工具返回 stop 或终态才结束这一轮等待。用户已允许自动打开、且目标仍空闲时，插件可打开一次该聊天。超出观察时限仍未接手时，向用户报告实际状态。
+
+回执显示 `waiting_for_transport` 时，插件会按 `retryAt` 自动重新检测可用通道。等待原编号的回执即可。已经入队、可能已经提交、已经领取或指定了打断轮次的消息都不会因通道切换再次投递。
+
+用户明确要求打断指定聊天时，先在同一 handoff 下调用 live，拿到 activeTurnId，再把它作为 interruptTurnId 传给 send。服务会核对接管该聊天的实例、实时轮次和打断结果。owner_unavailable 或没有 activeTurnId 表示当前无法远程打断。目标换轮时结束该请求，保留原回执。不要用普通 send 替代用户要求的打断，也不要换轮次重试。
+
 - 用户要求“让 Codex 看看／互审／互相讨论／给某聊天发消息”时，实际调用 `codex_send_message`，不要继续声称插件只能读取。用户对本项讨论的授权涵盖与指定聊天的必要来回；源对话中用户已经明确授权的计算、制作等可按顶部约定直接接续，模型自己新增的建议不扩大原授权。
 - 首先在同一 `handoffId` 下按标题 search，核对精确 `threadId`。`send` 填当前反重力 `sourceSessionId`（UUID）、目标 `threadId`、稳定 `requestId`、不超过 6000 字符的 `message`。摘要写明用户目标、证据绝对路径、具体分歧和待答问题，不把整段历史再次复制过去。消息保留 Antigravity 来源，以非可信同伴输入交给 Codex，不伪装成人类命令。
 - 每一条新观点建立一次 requestId。相同编号和相同正文的重试仅返回原回执；改正文复用编号会报冲突。同一内容换编号也会被去重。后续新观点使用新 requestId，并用 replyTo 指向上一条。

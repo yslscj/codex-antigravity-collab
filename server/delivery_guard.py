@@ -32,6 +32,7 @@ class Ledger:
                 CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY, body INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS full_usage(scope TEXT PRIMARY KEY, body INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS discovered(scope TEXT, thread TEXT, archived INTEGER, PRIMARY KEY(scope,thread));
+                CREATE TABLE IF NOT EXISTS live_turns(scope TEXT, thread TEXT, turn TEXT, PRIMARY KEY(scope,thread));
                 CREATE TABLE IF NOT EXISTS baselines(scope TEXT, thread TEXT, message TEXT, length INTEGER, hash TEXT, PRIMARY KEY(scope,thread,message));
                 CREATE TABLE IF NOT EXISTS spans(scope TEXT, thread TEXT, message TEXT, start INTEGER, end INTEGER, hash TEXT, PRIMARY KEY(scope,thread,message,start,end,hash));
                 CREATE TABLE IF NOT EXISTS requests(scope TEXT, key TEXT, snapshot TEXT, result_id TEXT, streak INTEGER DEFAULT 0, blocked_until REAL DEFAULT 0, PRIMARY KEY(scope,key));
@@ -86,6 +87,14 @@ class Ledger:
         with self.connect() as db:
             return db.execute("SELECT 1 FROM discovered WHERE scope=? AND thread=?", (scope, thread)).fetchone() is not None
 
+    def observe_turn(self,scope,thread,turn):
+        with self.transaction() as db:
+            db.execute('INSERT OR REPLACE INTO live_turns VALUES(?,?,?)',(scope,thread,turn))
+
+    def observed_turn(self,scope,thread,turn):
+        with self.connect() as db:
+            return db.execute('SELECT 1 FROM live_turns WHERE scope=? AND thread=? AND turn=?',(scope,thread,turn)).fetchone() is not None
+
     def cursor(self, token, scope, thread, action, keyword):
         with self.connect() as db:
             row = db.execute("SELECT * FROM continuations WHERE token=?", (token,)).fetchone()
@@ -103,13 +112,13 @@ class Ledger:
             previous = db.execute("SELECT * FROM requests WHERE scope=? AND key=?", (scope, key)).fetchone()
             if previous and previous["snapshot"] == snapshot:
                 return self.no_progress(db, scope, key, previous)
-            for chat in value["chats"]:
-                db.execute("INSERT OR REPLACE INTO discovered VALUES(?,?,?)", (scope, chat["threadId"], int(chat["archived"])))
             result_id = uuid.uuid4().hex
             result = {"status": "ok", "resultId": result_id, **value}
             size = len(encoded(value))
             if not full and state["body"] + size > TOTAL_BODY:
                 return self.notice("budget_exhausted", state, stop=True)
+            for chat in value["chats"]:
+                db.execute("INSERT OR REPLACE INTO discovered VALUES(?,?,?)", (scope, chat["threadId"], int(chat["archived"])))
             db.execute("UPDATE full_usage SET body=body+? WHERE scope=?" if full else "UPDATE deliveries SET body=body+? WHERE id=?", (size, scope))
             self.record(db, scope, key, snapshot, result_id)
             return result

@@ -1,4 +1,4 @@
-# Codex ↔ 反重力协作修复版 v3.0.1
+# Codex ↔ 反重力协作 v3.2.0
 
 这是 Windows x64 上 **Codex 桌面版与 Antigravity（反重力）独立桌面版**的双向协作包。包含已修复的消息发送、回执回读、长对话去重读取和 Node 路径问题；不需要安装 DSH。
 
@@ -41,6 +41,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath 'C
 
 ## 配置与自检
 
+### 空闲聊天自动接手
+
+默认先在后台投递。若希望在后台没有开轮时自动打开目标窗口，在反重力 `~/.gemini/config/mcp_config.json` 的 `mcpServers.codex-reader.env` 中添加 `"CODEX_PEER_OPEN_IDLE_CHAT": "1"`，保留已有环境变量，保存并重启该 MCP 服务。这个选项可能把 Codex 切到前台。
+
+当通知已入队、20 秒后仍未被领取且插件确认目标聊天空闲时，它可以打开该聊天一次。插件最多观察 90 秒，并分别记录开轮、领取和回信。超时后仍可凭原回执查看结果。
+
+### 本机文件
+
 安装默认写入当前用户目录：
 
 - `%LOCALAPPDATA%\CodexAntigravityCollab`：程序、固定 Node 运行环境和本机新建的协作状态。
@@ -61,6 +69,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -Check
 
 ## 本包内容
 
-核心程序来自当前实际运行并完成双向互审的 v3.0.1 修复版；安装器已改为按接收者电脑自动生成路径。回归用例位于 `tests/`，文件摘要在 `SHA256SUMS.txt`。不包含作者的聊天、账户文件、访问令牌、服务器资料、历史数据库、派发队列或运行日志。
+安装器会按接收者电脑生成路径。回归用例位于 `tests/`，发布文件的摘要在 `SHA256SUMS.txt`。聊天、账户文件、访问令牌、历史数据库、派发队列和运行日志都留在各自电脑上。
 
 原 IPC 协作代码的来源和 MIT 许可保存在 `NOTICE.md`、`LICENSE`。

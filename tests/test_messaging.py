@@ -13,6 +13,12 @@ SOURCE = '227cdc52-cd7e-5fde-a437-15001dbd695b'
 class Tests(StoreFixture):
     def setUp(self):
         super().setUp()
+        pipe = patch('codex_messaging.push_pipe_missing',return_value=False)
+        self.pipe_missing = pipe.start()
+        self.addCleanup(pipe.stop)
+        queue_support = patch('native_delivery.queue_command', return_value=None)
+        queue_support.start()
+        self.addCleanup(queue_support.stop)
         self.sent = []
         self.box = Outbox(self.home/'outbox.sqlite3', lambda:self.store, self.send)
         (self.home/'brain'/SOURCE).mkdir(parents=True)
@@ -63,6 +69,44 @@ class Tests(StoreFixture):
         with self.assertRaises(ValueError):
             self.put({**self.a,'threadId':'3084ddce-eb52-516b-9ecf-3b21d934b378'})
         self.assertFalse(self.sent)
+
+    def test_pipe_missing_receive_reply_only_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from peer_inbox import receive,respond
+        self.pipe_missing.return_value=True
+        self.assertEqual(self.put()['status'],'inbox')
+        for _ in range(32):
+            self.assertTrue(self.put()['duplicate'])
+        self.assertFalse(self.box.tick())
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results=list(pool.map(lambda _:receive(self.box,TARGET),range(8)))
+        self.assertEqual([r.get('peerMessage') for r in results if r['status']=='received'],['Review only'])
+        self.assertEqual(self.box.receipt(self.a,str)['status'],'inbox_read')
+        self.assertEqual(receive(self.box,TARGET,'message-1')['requestId'],'message-1')
+        self.assertEqual(respond(self.box,TARGET,'message-1','x'*3001)['status'],'replied')
+        self.assertEqual(respond(self.box,TARGET,'message-1','x'*3001)['status'],'already_replied')
+        with self.assertRaises(ValueError):
+            respond(self.box,TARGET,'message-1','other')
+        replies=[self.box.receipt(self.a,str) for _ in range(5)]
+        self.assertEqual(''.join(r.get('reply','') for r in replies),'x'*3001)
+        self.assertTrue(replies[-1]['replyComplete'])
+        self.assertFalse(self.sent)
+
+    def test_only_explicit_same_send_recovers_old_connect_error(self):
+        from codex_messaging import PIPE_MISSING
+        from peer_inbox import receive
+        self.put()
+        with self.box.connect() as db:
+            db.execute("UPDATE outbox SET state='error',error=?",(PIPE_MISSING,))
+        self.pipe_missing.return_value=True
+        self.assertEqual(self.box.receipt(self.a,str)['status'],'error')
+        self.assertEqual(receive(self.box,TARGET)['status'],'empty')
+        self.assertTrue(self.put()['recovered'])
+        self.assertEqual(self.box.receipt(self.a,str)['status'],'inbox')
+        with self.box.connect() as db:
+            db.execute("UPDATE outbox SET state='uncertain',error=?",(PIPE_MISSING,))
+        self.assertEqual(self.put()['status'],'uncertain')
+        self.assertEqual(receive(self.box,TARGET)['status'],'empty')
 
     def test_busy_queue_then_one_delivery(self):
         self.put(); self.persist_reply(status='inProgress',source_id='different-peer')

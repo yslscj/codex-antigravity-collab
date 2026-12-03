@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/hero.svg" alt="Codex 与反重力双向协作" width="100%"></p>
+<p align="center"><a href="assets/social-preview.zh-CN.png"><img src="assets/social-preview.zh-CN.png" alt="让 Codex 和 Gemini 接着干。Codex 执行任务并核查结果，反重力继续分析并提出意见。" width="100%"></a></p>
 
 <h1 align="center">Codex ↔ 反重力</h1>
 <p align="center"><strong>让两个 AI 桌面，真正接着干。</strong><br>双向消息 · 任务接续 · 互相审查 · 长对话去重读取</p>
@@ -53,6 +53,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath 'C
 
 ## 为真实接续处理的几个问题
 
+**电脑重启后也能接续。** v3.2.0 会按本机 Codex 支持的接口投递。原来的通信管道消失时，插件会尝试可用的桌面服务或消息队列。回执分别显示消息入队、目标聊天开始处理、领取和回信。Windows 用户还可以选择让插件在后台投递 20 秒仍未开轮时打开目标空闲聊天一次。开启方法见[安装说明](docs/INSTALL.zh-CN.md#空闲聊天自动接手)。
+
 **长聊天不用反复读。** 每项任务保留一个 `handoffId`；普通读取先给近期窗口，再给新增正文。用户要求完整读取时，使用 `full=true` 沿 `nextCursor` 读到 `complete=true`，不受普通模式累计字符和次数上限阻挡，仍保留去重。插件不能清除已经进入模型上下文的旧内容。
 
 **消息有编号，有回执。** 每条消息保留 `requestId`，相同消息的重试只返原回执。目标正在工作时排队；确认丢失时标记 `uncertain`，核对实际送达记录后再处理，不盲目补发。回读只领取这条消息对应的新答复。
@@ -63,7 +65,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath 'C
 
 ## 已验证的结果
 
-- 52 项 Python 回归测试通过，包括隔离目录安装、重复安装、中文/空格路径和状态保留。
+- 78 项 Python 回归测试通过，涵盖空闲聊天唤起、消息去重、隔离安装、重复安装和中文路径。
 - Windows 自带 PowerShell 5.1 安装、自检通过。
 - Node 不在 `PATH` 时，自动发现运行环境通过。
 - 同一条真实消息重复请求 32 次，新增消息 0 条。

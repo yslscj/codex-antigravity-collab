@@ -11,12 +11,12 @@ import subprocess
 import sys
 
 PACKAGE = Path(__file__).resolve().parent
-VERSION = '3.0.1'
+VERSION = '3.2.0'
 MARK_START = '<!-- codex-antigravity-collab:start -->'
 MARK_END = '<!-- codex-antigravity-collab:end -->'
 CREATE_FLAGS = getattr(subprocess,'CREATE_NO_WINDOW',0)
 SERVER_FILES = ['codex_reader.py','codex_messaging.py','local_codex_store.py','delivery_guard.py',
-                'codex-peer.mjs','conversation-text.mjs','send-cli.mjs','antigravity_bridge.py']
+                'codex-peer.mjs','conversation-text.mjs','send-cli.mjs','antigravity_bridge.py','peer_inbox.py','native_delivery.py']
 
 def execute(args, timeout=10, input=None, env=None):
     return subprocess.run([str(a) for a in args],input=input,text=True,encoding='utf-8',
@@ -73,7 +73,8 @@ def write_json(path,value):
 def ps_quote(value): return str(value).replace("'","''")
 
 def render(text,python,bridge,install_dir):
-    return text.replace('{{PYTHON}}',ps_quote(python)).replace('{{BRIDGE}}',ps_quote(bridge)).replace('{{INSTALL_DIR}}',str(install_dir))
+    return (text.replace('{{PYTHON}}',ps_quote(python)).replace('{{BRIDGE}}',ps_quote(bridge))
+            .replace('{{INBOX}}',ps_quote(bridge.with_name('peer_inbox.py'))).replace('{{INSTALL_DIR}}',str(install_dir)))
 
 def verify_package():
     manifest=PACKAGE/'SHA256SUMS.txt'

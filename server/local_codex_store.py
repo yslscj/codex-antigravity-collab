@@ -6,6 +6,7 @@ back to the bounded official app-server reader; no migrations are performed.
 import base64
 import contextlib
 import hashlib
+import heapq
 import json
 import os
 from pathlib import Path
@@ -59,6 +60,7 @@ class LocalCodexStore:
             raise UnsupportedStore('Current account identity unavailable for local lookup.')
         with self.connect(self.state) as db:
             columns = {r['name'] for r in db.execute('PRAGMA table_info(threads)')}
+            self.label_sql = "COALESCE(NULLIF(TRIM(name),''), NULLIF(TRIM(title),''),'')" if 'title' in columns else "COALESCE(name,'')"
             required = {'id', 'name', 'archived', 'updated_at', 'created_at', 'history_mode', 'creator_account_id', 'creator_user_id'}
             if not required <= columns:
                 raise UnsupportedStore('Local title index schema is not supported by this reader.')
@@ -91,24 +93,72 @@ class LocalCodexStore:
 
     def thread(self, thread_id):
         with self.connect(self.state) as db:
-            row = db.execute('SELECT id,name,history_mode,archived FROM threads WHERE id=? AND creator_account_id=? AND creator_user_id=?', (thread_id, self.account_id, self.user_id)).fetchone()
+            row = db.execute('SELECT id,'+self.label_sql+' AS name,history_mode,archived FROM threads WHERE id=? AND creator_account_id=? AND creator_user_id=?', (thread_id, self.account_id, self.user_id)).fetchone()
         if not row:
             raise ValueError('No chat with this ID belongs to the current Codex account.')
         return row
 
     def listing(self, params):
-        title = normalize_title(params.get('searchTerm', ''))
+        title = normalize_title(params.get('searchTerm') or '')
         archived = bool(params.get('archived', False))
         query = hashlib.sha256(json.dumps([title, archived, self.account_id, self.user_id], ensure_ascii=False).encode()).hexdigest()
-        offset = unpack_cursor(params['cursor'], 'search', query) if params.get('cursor') else 0
+        cursor = params.get('cursor')
+        legacy = bool(cursor and cursor.startswith('local-v1:'))
+        offset = unpack_cursor(cursor, 'search', query) if legacy else 0
+        anchor = None
+        if cursor and not legacy:
+            try:
+                prefix, payload = cursor.split(':', 1)
+                scope, rank, name, ident = json.loads(base64.urlsafe_b64decode(payload+'='*(-len(payload)%4)))
+                if prefix!='index-v2' or scope!=query or type(rank) is not int or not all(isinstance(v,str) for v in (name,ident)):
+                    raise ValueError()
+                anchor = (rank,name,ident)
+            except (ValueError,TypeError):
+                raise ValueError('Index cursor belongs to another search or account.') from None
         limit = min(int(params.get('limit', 10)), 30)
         with self.connect(self.state) as db:
-            # The indexed account filter is quick; normalize only short titles in Python.
-            rows = db.execute('SELECT id,name,updated_at,created_at FROM threads WHERE creator_account_id=? AND creator_user_id=? AND archived=? ORDER BY updated_at DESC,id DESC', (self.account_id, self.user_id, int(archived)))
-            matches = [dict(r) for r in rows if title in normalize_title(r['name'] or '')]
-        selected = matches[offset:offset + limit]
+            sql = 'SELECT id,'+self.label_sql+' AS name,updated_at,created_at FROM threads WHERE creator_account_id=? AND creator_user_id=? AND archived=?'
+            rows = db.execute(sql + (' ORDER BY updated_at DESC,id DESC' if legacy else ''), (self.account_id,self.user_id,int(archived)))
+            if legacy:
+                matches = [r for r in rows if title in normalize_title(r['name'])]
+                selected = matches[offset:offset+limit]
+                next_cursor = pack_cursor('search',query,offset+limit) if offset+limit<len(matches) else None
+            else:
+                def candidates():
+                    for row in rows:
+                        name = normalize_title(row['name'])
+                        if title and title!=row['id'] and not all(word in name for word in title.split()):
+                            continue
+                        rank = 0 if title in (name,row['id']) else 1 if name.startswith(title) else 2
+                        # Unfiltered indexes use the immutable ID even when a chat is renamed.
+                        key = (rank,name[:240],row['id']) if title else (0,'',row['id'])
+                        if anchor is None or key > anchor:
+                            yield key,row
+                page = heapq.nsmallest(limit+1,candidates(),key=lambda pair:pair[0])
+                selected = [row for _,row in page[:limit]]
+                next_cursor = None
+                if len(page)>limit:
+                    payload=json.dumps([query,*page[limit-1][0]],ensure_ascii=False).encode()
+                    next_cursor='index-v2:'+base64.urlsafe_b64encode(payload).decode().rstrip('=')
         result = [{'id': r['id'], 'name': r['name'], 'updatedAt': r['updated_at'], 'createdAt': r['created_at']} for r in selected]
-        return {'data': result, 'nextCursor': pack_cursor('search', query, offset + limit) if offset + limit < len(matches) else None}
+        return {'data': result, 'nextCursor': next_cursor}
+
+    def queued_notice_progress(self, thread_id, baseline, notice):
+        """Read only recent user items after enqueue. Match the entire generated notice."""
+        target = self.thread(thread_id)
+        if target['archived'] or target['history_mode'] != 'paginated':
+            return None, False
+        with self.connect(self.history) as db:
+            latest = db.execute('SELECT status FROM thread_turns WHERE thread_id=? ORDER BY rollout_ordinal DESC LIMIT 1',
+                                (thread_id,)).fetchone()
+            items = db.execute("""SELECT turn_id,item_json FROM thread_items
+                                  WHERE thread_id=? AND item_type='userMessage' AND rollout_ordinal>?
+                                  ORDER BY rollout_ordinal DESC LIMIT 32""", (thread_id, baseline))
+            for item in items:
+                parts = json.loads(item['item_json']).get('content', [])
+                if any(part.get('type')=='text' and part.get('text')==notice for part in parts):
+                    return item['turn_id'], False
+        return None, bool(latest and latest[0] in ('completed','failed','interrupted','cancelled','canceled'))
 
     def turns(self, params):
         thread_id = params['threadId']

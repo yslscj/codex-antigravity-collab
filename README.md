@@ -86,6 +86,8 @@ Complete mode removes the ordinary total-size and call-count caps while retainin
 
 ### Message retries with an audit trail
 
+In v3.2.0, the bridge detects which delivery routes this Codex installation supports, including when the old desktop pipe disappears after a restart. Receipts distinguish queue acceptance, a matching turn starting, inbox pickup and reply. On Windows, set `CODEX_PEER_OPEN_IDLE_CHAT=1` in the sending MCP service to let the bridge open the verified idle target once if no turn starts after 20 seconds.
+
 Each message has a stable `requestId` and client message UUID. Replaying the same request returns its receipt. Replies are correlated to the corresponding turn and delivered in new segments, rather than by repeatedly reading the whole chat.
 
 Busy targets queue. A lost acknowledgment becomes `uncertain`, and is reconciled against stored input instead of blindly sending again. A Node lookup error known to have happened **before dispatch** can resume the same message after runtime repair.
@@ -104,7 +106,7 @@ State and receipts are created **on your own computer**. The downloadable packag
 
 ## Tested, with the evidence kept honest
 
-- **52 Python regression tests passed**, including isolated-profile installation, reinstallation, Unicode/space paths, cursor coverage, content deduplication, and uncertain-delivery handling.
+- **78 Python regression tests passed**, covering idle-chat delivery, isolated-profile installation, reinstallation, Unicode paths, cursor coverage and message deduplication.
 - **Desktop IPC transport tests passed**, including peer-source framing and current-snapshot reply matching.
 - **Windows PowerShell 5.1 installation and self-check passed.**
 - **Automatic Node discovery with Node removed from `PATH` passed.**
