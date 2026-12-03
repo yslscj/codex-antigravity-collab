@@ -42,7 +42,15 @@ class Tests(unittest.TestCase):
             db.execute('CREATE TABLE install_test_marker(value TEXT)')
             db.execute("INSERT INTO install_test_marker VALUES('preserved')")
             db.commit()
+        config_path=self.home/'.gemini/config/mcp_config.json'
+        config=json.loads(config_path.read_text(encoding='utf-8'))
+        env=config['mcpServers']['codex-reader']['env']
+        env.update(CODEX_PEER_OPEN_IDLE_CHAT='1',KEEP_CUSTOM='retained')
+        config_path.write_text(json.dumps(config),encoding='utf-8')
         again=installer.install(home=self.home,node=self.node)
+        env=json.loads(config_path.read_text(encoding='utf-8'))['mcpServers']['codex-reader']['env']
+        self.assertNotIn('CODEX_PEER_OPEN_IDLE_CHAT',env)
+        self.assertEqual(env['KEEP_CUSTOM'],'retained')
         self.assertEqual(again['result'],'passed')
         with closing(sqlite3.connect(database)) as db:self.assertEqual(db.execute('SELECT value FROM install_test_marker').fetchone()[0],'preserved')
         agents=(self.home/'.codex/AGENTS.md').read_text(encoding='utf-8')

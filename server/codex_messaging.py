@@ -39,7 +39,6 @@ def prefer_inbox():
 
 NOTIFY_RETRY_DELAYS = (5, 20, 60)
 NOTIFY_RETRY_WINDOW = 300
-DESKTOP_OPEN_DELAY = 20
 DESKTOP_OBSERVE_WINDOW = 90
 
 TOOL = {
@@ -448,28 +447,13 @@ class Outbox:
                 return False
             db.execute('UPDATE outbox SET observe_after=? WHERE request=?',(now+3,row['request']))
         try:
-            turn, idle = self.store_factory().queued_notice_progress(
+            turn = self.store_factory().queued_notice_turn(
                 row['thread'],row['baseline'],native_delivery.signal_text(row['message_id']))
         except (UnsupportedStore, ValueError, OSError, sqlite3.Error):
             return True
         if turn:
             with self.connect() as db:
                 db.execute('UPDATE outbox SET turn_id=? WHERE request=? AND turn_id IS NULL',(turn,row['request']))
-            return True
-        if (not idle or now < row['native_queued_at']+DESKTOP_OPEN_DELAY or row['desktop_open_state']
-                or os.environ.get('CODEX_PEER_OPEN_IDLE_CHAT') != '1'):
-            return True
-        # An activation only opens the verified target. Persist the claim before
-        # opening, so overlapping workers and restarts never open it twice.
-        with self.connect() as db:
-            matched = db.execute("""UPDATE outbox SET desktop_open_state='requested' WHERE request=?
-                            AND state='inbox' AND turn_id IS NULL AND desktop_open_state IS NULL""",(row['request'],)).rowcount
-        if matched:
-            try:
-                native_delivery.open_desktop_thread(row['thread'])
-            except (OSError, ValueError):
-                with self.connect() as db:
-                    db.execute("UPDATE outbox SET desktop_open_state='unavailable' WHERE request=?",(row['request'],))
         return True
 
     def tick(self):

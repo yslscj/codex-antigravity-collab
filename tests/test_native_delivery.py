@@ -141,16 +141,24 @@ class Storage(unittest.TestCase):
         with self.box.connect() as db:
             db.execute('UPDATE outbox SET native_queued_at=?,observe_after=0',(time.time()-25,))
 
-    def test_open_idle_chat_once_without_resending(self):
+    def test_legacy_opt_in_stays_background_after_delay_and_worker_restart(self):
         self.ready_observation()
-        with patch.dict('os.environ',{'CODEX_PEER_OPEN_IDLE_CHAT':'1'}),patch('native_delivery.open_desktop_thread') as opener:
+        with patch.dict('os.environ',{'CODEX_PEER_OPEN_IDLE_CHAT':'1'}),patch('os.startfile',create=True) as opener:
             with ThreadPoolExecutor(3) as pool:
                 list(pool.map(lambda _:self.box.observe_native_once(),range(6)))
             other=Outbox(self.box.path,lambda:self.store,notifier=self.notifier)
             with other.connect() as db:
                 db.execute('UPDATE outbox SET observe_after=0')
             other.observe_native_once()
-            opener.assert_called_once_with(fixture.TARGET)
+            opener.assert_not_called()
+            self.assertNotIn('desktopOpenStatus',other.receipt(self.a,str))
+            with other.connect() as db:
+                db.execute('UPDATE outbox SET native_queued_at=?,observe_after=0',(time.time()-95,))
+            self.assertFalse(other.observe_native_once())
+            self.assertTrue(other.receipt(self.a,str)['stop'])
+            self.assertEqual(receive(other,fixture.TARGET)['status'],'received')
+            self.assertEqual(receive(other,fixture.TARGET)['status'],'empty')
+            opener.assert_not_called()
         self.notifier.assert_called_once()
 
     def test_detects_exact_notice_turn_and_suppresses_open(self):
@@ -161,7 +169,7 @@ class Storage(unittest.TestCase):
                 item=json.dumps({'content':[{'type':'text','text':notice}]},ensure_ascii=False)
                 db.execute('INSERT INTO thread_items VALUES(?,?,?,?,?,?)',(fixture.TARGET,'observed'+str(i),'new'+str(i),100+i,'userMessage',item))
             db.commit()
-        with patch.dict('os.environ',{'CODEX_PEER_OPEN_IDLE_CHAT':'1'}),patch('native_delivery.open_desktop_thread') as opener:
+        with patch.dict('os.environ',{'CODEX_PEER_OPEN_IDLE_CHAT':'1'}),patch('os.startfile',create=True) as opener:
             self.assertTrue(self.box.observe_native_once())
             self.assertFalse(self.box.observe_native_once())
             opener.assert_not_called()
@@ -173,7 +181,7 @@ class Storage(unittest.TestCase):
         with closing(sqlite3.connect(self.store.history)) as db:
             db.execute("UPDATE thread_turns SET status='inProgress'")
             db.commit()
-        with patch.dict('os.environ',{'CODEX_PEER_OPEN_IDLE_CHAT':'1'}),patch('native_delivery.open_desktop_thread') as opener:
+        with patch.dict('os.environ',{'CODEX_PEER_OPEN_IDLE_CHAT':'1'}),patch('os.startfile',create=True) as opener:
             self.box.observe_native_once()
             self.assertEqual(receive(self.box,fixture.TARGET)['status'],'received')
             self.assertFalse(self.box.observe_native_once())
@@ -181,7 +189,7 @@ class Storage(unittest.TestCase):
 
     def test_no_focus_for_old_rows_or_disabled_setting(self):
         self.ready_observation()
-        with patch.dict('os.environ',{'CODEX_PEER_OPEN_IDLE_CHAT':'0'}),patch('native_delivery.open_desktop_thread') as opener:
+        with patch.dict('os.environ',{'CODEX_PEER_OPEN_IDLE_CHAT':'0'}),patch('os.startfile',create=True) as opener:
             self.box.observe_native_once()
             with self.box.connect() as db:
                 db.execute('UPDATE outbox SET native_queued_at=NULL,observe_after=NULL,created=0')

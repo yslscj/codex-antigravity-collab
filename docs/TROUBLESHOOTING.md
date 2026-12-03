@@ -12,7 +12,7 @@ The standalone Antigravity desktop must be open. Restart it once after first ins
 
 ## Target busy, closed, or not loaded
 
-`queued` is not yet delivery. Keep the same request ID and use receipt/wait. The bridge can attempt to open the selected Codex chat through its desktop link. It waits for an idle target rather than interrupting its current work.
+`queued` is not yet delivery. Keep the same request ID and use receipt/wait. Delivery and receipt checks run in the background. If no matching turn starts within the observation window, the message remains in the target inbox for later pickup.
 
 ## Gemini says the plugin is read-only
 

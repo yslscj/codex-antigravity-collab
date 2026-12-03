@@ -52,7 +52,7 @@ description: 按聊天标题读取本机 Codex 桌面对话，并向指定聊天
 
 普通 send 会尝试投递。回执为 inbox 时，用原编号查看 notificationState。started 表示运行服务接受了新轮次，native_queued 表示 Codex 原生队列接受了通知，inbox_read 才表示对方已读。消息已入队时不要再发。如桌面未自动领取，可以在对应 Codex 聊天说“收反重力消息”。旧消息只在用户仍需原任务时用原参数恢复。
 
-等待互审答复时，`wakeStatus=awaiting_turn` 表示投递完成、正在等桌面接手。用原编号继续有界 wait。`turn_started` 表示目标聊天已开始处理这条通知，`pickupStatus=received/replied` 表示实际领取或回信。即使 `initialWakeStatus=failed`，桌面仍可自行接手。只有工具返回 stop 或终态才结束这一轮等待。用户已允许自动打开、且目标仍空闲时，插件可打开一次该聊天。超出观察时限仍未接手时，向用户报告实际状态。
+等待互审答复时，`wakeStatus=awaiting_turn` 表示投递完成、正在等桌面接手。用原编号继续有界 wait。`turn_started` 表示目标聊天已开始处理这条通知，`pickupStatus=received/replied` 表示实际领取或回信。即使 `initialWakeStatus=failed`，桌面仍可自行接手。只有工具返回 stop 或终态才结束这一轮等待。投递、等待和查回执全程在后台进行。不要打开窗口、切换聊天或模拟按键来催收。超出观察时限仍未接手时，向用户报告实际状态。
 
 回执显示 `waiting_for_transport` 时，插件会按 `retryAt` 自动重新检测可用通道。等待原编号的回执即可。已经入队、可能已经提交、已经领取或指定了打断轮次的消息都不会因通道切换再次投递。
 
@@ -61,7 +61,7 @@ description: 按聊天标题读取本机 Codex 桌面对话，并向指定聊天
 - 用户要求“让 Codex 看看／互审／互相讨论／给某聊天发消息”时，实际调用 `codex_send_message`，不要继续声称插件只能读取。用户对本项讨论的授权涵盖与指定聊天的必要来回；源对话中用户已经明确授权的计算、制作等可按顶部约定直接接续，模型自己新增的建议不扩大原授权。
 - 首先在同一 `handoffId` 下按标题 search，核对精确 `threadId`。`send` 填当前反重力 `sourceSessionId`（UUID）、目标 `threadId`、稳定 `requestId`、不超过 6000 字符的 `message`。摘要写明用户目标、证据绝对路径、具体分歧和待答问题，不把整段历史再次复制过去。消息保留 Antigravity 来源，以非可信同伴输入交给 Codex，不伪装成人类命令。
 - 每一条新观点建立一次 requestId。相同编号和相同正文的重试仅返回原回执；改正文复用编号会报冲突。同一内容换编号也会被去重。后续新观点使用新 requestId，并用 replyTo 指向上一条。
-- `send` 返回 queued 表示持久排队，不能当作已送达。Codex 正忙时等它空闲；未打开时接口会尝试打开用户指定的聊天。不要重复 send。用相同 handoffId/requestId 的 `wait`（waitSeconds 最高 20）或 `receipt` 看进展。
+- `send` 返回 queued 表示持久排队，不能当作已送达。Codex 正忙或尚未加载聊天时，留在后台等待。不要重复 send。用相同 handoffId/requestId 的 `wait`（waitSeconds 最高 20）或 `receipt` 看进展。
 - 回执只返回这一条消息对应的最终助手答复，每段只返回一次；replyComplete 为 false 时继续 wait/receipt 领取剩余新片段。不要改用整聊反复 read 来轮询。没有新回复时保留本轮编号，适当等候，不循环提交同一问题。
 - 发送和回执只取桌面当前状态，不会先加载整段长聊天。本地历史索引滞后时，回执会按原消息编号从桌面当前状态匹配，不将旧索引误判为模型一直没回复。若 replyFailed/stop 为 true，说明接收方轮次失败或中断，应报告该状态而非无限等待或补发。
 - 本项正在进行的讨论用有界 wait 在当前任务中跟进；用户未要求定时报告时，不创建自动检查或定时任务。

@@ -19,7 +19,7 @@ import native_delivery
 ROOT = Path(__file__).resolve().parent
 UUID = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$", re.I)
 DISCOVERED = {}
-POLICY_VERSION = "3.2.0"
+POLICY_VERSION = "3.2.1"
 _LEDGER = None
 LAST_READ_DIAGNOSTICS = {}
 

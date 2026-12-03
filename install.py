@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 PACKAGE = Path(__file__).resolve().parent
-VERSION = '3.2.0'
+VERSION = '3.2.1'
 MARK_START = '<!-- codex-antigravity-collab:start -->'
 MARK_END = '<!-- codex-antigravity-collab:end -->'
 CREATE_FLAGS = getattr(subprocess,'CREATE_NO_WINDOW',0)
@@ -165,6 +165,7 @@ def install(home=None,install_dir=None,node=None,global_instructions=True):
     rule_path.write_text((PACKAGE/'rules/codex-conversations.md').read_text(encoding='utf-8'),encoding='utf-8')
     mcp=config['mcpServers'].setdefault('codex-reader',{})
     env=mcp.setdefault('env',{})
+    env.pop('CODEX_PEER_OPEN_IDLE_CHAT', None)
     env.update({'CODEX_READER_POLICY_VERSION':VERSION,'CODEX_PEER_NODE':str(installed_node),
         'CODEX_READER_STATE':str(target/'state/delivery-state.sqlite3'),
         'CODEX_MESSAGING_STATE':str(target/'state/message-outbox.sqlite3'),

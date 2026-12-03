@@ -58,7 +58,7 @@ class Rpc:
                 self.responses.put(None)
         threading.Thread(target=read,daemon=True).start()
         try:
-            self.call('initialize',{'clientInfo':{'name':'antigravity_collab','version':'3.2.0'}})
+            self.call('initialize',{'clientInfo':{'name':'antigravity_collab','version':'3.2.1'}})
             self.write({'method':'initialized'})
         except BaseException:
             self.__exit__(None,None,None)
@@ -184,14 +184,6 @@ def is_signal(text):
         return text==signal_text(candidate)
     except ValueError:
         return False
-
-
-def open_desktop_thread(thread):
-    """Activate an existing local chat. The registered URL carries no message text."""
-    if os.name != 'nt':
-        raise OSError('Desktop activation is only configured for Windows.')
-    ident = str(uuid.UUID(thread))
-    os.startfile('codex://threads/' + ident)
 
 
 @lru_cache(maxsize=4)

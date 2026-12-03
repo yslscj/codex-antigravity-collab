@@ -1,4 +1,4 @@
-# Codex ↔ 反重力协作 v3.2.0
+# Codex ↔ 反重力协作 v3.2.1
 
 这是 Windows x64 上 **Codex 桌面版与 Antigravity（反重力）独立桌面版**的双向协作包。包含已修复的消息发送、回执回读、长对话去重读取和 Node 路径问题；不需要安装 DSH。
 
@@ -43,9 +43,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath 'C
 
 ### 空闲聊天自动接手
 
-默认先在后台投递。若希望在后台没有开轮时自动打开目标窗口，在反重力 `~/.gemini/config/mcp_config.json` 的 `mcpServers.codex-reader.env` 中添加 `"CODEX_PEER_OPEN_IDLE_CHAT": "1"`，保留已有环境变量，保存并重启该 MCP 服务。这个选项可能把 Codex 切到前台。
+插件在后台通知目标聊天并观察回执。升级安装会移除旧的自动打开窗口设置。安装后重载反重力的 `codex-reader` MCP 服务，即可让正在运行的服务使用新版。
 
-当通知已入队、20 秒后仍未被领取且插件确认目标聊天空闲时，它可以打开该聊天一次。插件最多观察 90 秒，并分别记录开轮、领取和回信。超时后仍可凭原回执查看结果。
+插件最多观察 90 秒，并分别记录开轮、领取和回信。目标暂未接手时，消息留在收件箱，稍后可凭原编号查看，也可以等你方便时在目标聊天说“收反重力消息”。
 
 ### 本机文件
 

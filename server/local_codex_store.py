@@ -143,22 +143,20 @@ class LocalCodexStore:
         result = [{'id': r['id'], 'name': r['name'], 'updatedAt': r['updated_at'], 'createdAt': r['created_at']} for r in selected]
         return {'data': result, 'nextCursor': next_cursor}
 
-    def queued_notice_progress(self, thread_id, baseline, notice):
+    def queued_notice_turn(self, thread_id, baseline, notice):
         """Read only recent user items after enqueue. Match the entire generated notice."""
         target = self.thread(thread_id)
         if target['archived'] or target['history_mode'] != 'paginated':
-            return None, False
+            return None
         with self.connect(self.history) as db:
-            latest = db.execute('SELECT status FROM thread_turns WHERE thread_id=? ORDER BY rollout_ordinal DESC LIMIT 1',
-                                (thread_id,)).fetchone()
             items = db.execute("""SELECT turn_id,item_json FROM thread_items
                                   WHERE thread_id=? AND item_type='userMessage' AND rollout_ordinal>?
                                   ORDER BY rollout_ordinal DESC LIMIT 32""", (thread_id, baseline))
             for item in items:
                 parts = json.loads(item['item_json']).get('content', [])
                 if any(part.get('type')=='text' and part.get('text')==notice for part in parts):
-                    return item['turn_id'], False
-        return None, bool(latest and latest[0] in ('completed','failed','interrupted','cancelled','canceled'))
+                    return item['turn_id']
+        return None
 
     def turns(self, params):
         thread_id = params['threadId']
