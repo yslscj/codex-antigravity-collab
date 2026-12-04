@@ -1,4 +1,4 @@
-"""Portable Windows installer. No network requests and no chat/account export."""
+"""Install the Windows collaboration bridge and its local background worker."""
 import argparse
 import datetime
 import hashlib
@@ -11,12 +11,17 @@ import subprocess
 import sys
 
 PACKAGE = Path(__file__).resolve().parent
-VERSION = '3.2.1'
+sys.path.insert(0, str(PACKAGE / 'server'))
+sys.path.insert(0, str(PACKAGE / 'scripts'))
+import background_install
+import background_wake
+
+VERSION = '3.2.2'
 MARK_START = '<!-- codex-antigravity-collab:start -->'
 MARK_END = '<!-- codex-antigravity-collab:end -->'
 CREATE_FLAGS = getattr(subprocess,'CREATE_NO_WINDOW',0)
 SERVER_FILES = ['codex_reader.py','codex_messaging.py','local_codex_store.py','delivery_guard.py',
-                'codex-peer.mjs','conversation-text.mjs','send-cli.mjs','antigravity_bridge.py','peer_inbox.py','native_delivery.py']
+                'codex-peer.mjs','conversation-text.mjs','send-cli.mjs','antigravity_bridge.py','peer_inbox.py','native_delivery.py','background_wake.py']
 
 def execute(args, timeout=10, input=None, env=None):
     return subprocess.run([str(a) for a in args],input=input,text=True,encoding='utf-8',
@@ -110,11 +115,20 @@ def check(home=None,install_dir=None):
     answers=[json.loads(line) for line in smoke.stdout.splitlines()]
     names=[t['name'] for t in answers[1]['result']['tools']]
     if set(names)!={'codex_conversations','codex_send_message'}: raise ValueError('MCP tool definitions incorrect.')
-    return {'result':'passed','version':answers[0]['result']['serverInfo']['version'],'nodeVersion':version,
+    managed = mcp.get('env', {}).get('CODEX_PEER_MANAGE_DAEMON') == '1'
+    if managed:
+        if not (server.parent/'background_wake.py').is_file():
+            raise ValueError('Background login helper missing. Re-run Install.ps1.')
+        background_install.setup_login(base, codex, server.parent/'background_wake.py', home is not None, check=True)
+        background_install.require_queue(codex)
+        if background_wake.status(background_wake.managed_cli(codex), codex).get('status') != 'running':
+            raise ValueError('Login shortcut is installed but the local worker is not responding. Re-run Install.ps1.')
+    return {'result':'passed','backgroundWake':'ready' if managed else 'not-configured',
+            'version':answers[0]['result']['serverInfo']['version'],'nodeVersion':version,
             'tools':names,'node':str(node),'sidecarConfigured':(base/'.gemini/config/sidecars/codex-collab/sidecar.json').exists(),
             'skillInstalled':(codex/'skills/codex-antigravity-collab/SKILL.md').exists()}
 
-def install(home=None,install_dir=None,node=None,global_instructions=True):
+def install(home=None,install_dir=None,node=None,global_instructions=True,skip_background=False):
     if sys.version_info<(3,10): raise ValueError('Python 3.10+ required.')
     verify_package()
     base,codex,target=paths_for(home,install_dir)
@@ -126,6 +140,10 @@ def install(home=None,install_dir=None,node=None,global_instructions=True):
     user_settings=settings.setdefault('userSettings',{})
     grants=user_settings.setdefault('globalPermissionGrants',{})
     if not isinstance(grants,dict) or not isinstance(grants.get('allow',[]),list): raise ValueError('Invalid permission grants format.')
+    previous_env = config['mcpServers'].get('codex-reader', {}).get('env', {})
+    managed = not skip_background or previous_env.get('CODEX_PEER_MANAGE_DAEMON') == '1'
+    if managed:
+        background_install.provision(codex)
     rule_path=base/'.gemini/config/rules/codex-conversations.md'
     sidecar_path=base/'.gemini/config/sidecars/codex-collab/sidecar.json'
     skill_dir=codex/'skills/codex-antigravity-collab'
@@ -144,6 +162,8 @@ def install(home=None,install_dir=None,node=None,global_instructions=True):
     server_dir=target/'server'; server_dir.mkdir(parents=True,exist_ok=True)
     for name in SERVER_FILES:
         shutil.copy2(PACKAGE/'server'/name,server_dir/name)
+    if managed:
+        background_install.setup_login(base, codex, server_dir/'background_wake.py', home is not None)
     runtime=server_dir/'runtime/node';runtime.mkdir(parents=True,exist_ok=True)
     runtime_hashes={}
     for item in source_node.parent.iterdir():
@@ -166,6 +186,8 @@ def install(home=None,install_dir=None,node=None,global_instructions=True):
     mcp=config['mcpServers'].setdefault('codex-reader',{})
     env=mcp.setdefault('env',{})
     env.pop('CODEX_PEER_OPEN_IDLE_CHAT', None)
+    if managed:
+        env['CODEX_PEER_MANAGE_DAEMON'] = '1'
     env.update({'CODEX_READER_POLICY_VERSION':VERSION,'CODEX_PEER_NODE':str(installed_node),
         'CODEX_READER_STATE':str(target/'state/delivery-state.sqlite3'),
         'CODEX_MESSAGING_STATE':str(target/'state/message-outbox.sqlite3'),
@@ -200,9 +222,10 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--home');parser.add_argument('--install-dir');parser.add_argument('--node')
     parser.add_argument('--check',action='store_true');parser.add_argument('--no-global-instructions',action='store_true')
+    parser.add_argument('--skip-background-wake', action='store_true', help='Install without provisioning a new local worker.')
     args=parser.parse_args()
     try:
-        result=check(args.home,args.install_dir) if args.check else install(args.home,args.install_dir,args.node,not args.no_global_instructions)
+        result=check(args.home,args.install_dir) if args.check else install(args.home,args.install_dir,args.node,not args.no_global_instructions,args.skip_background_wake)
     except Exception as exc:
         print('ERROR: '+str(exc),file=sys.stderr);return 1
     print(json.dumps(result,ensure_ascii=False,indent=2));return 0

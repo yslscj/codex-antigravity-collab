@@ -26,6 +26,10 @@ When the human requests the whole conversation, set `full=true` throughout the s
 
 Run the self-check and include Codex/Antigravity versions in an issue. Local desktop APIs and projection formats can change. A source-read error is distinct from a context budget or a failed task in the other application.
 
+## A message is queued but the chat stays idle
+
+Run `Install.ps1 -Check` as the Windows user who installed the bridge. A configured installation checks the login shortcut, the local worker and `queue --resume`. Re-run the installer to restore a missing shortcut or stopped worker. For `not-configured`, run the default installer. Antigravity must be running to send or poll, and Codex needs valid account credentials. Use the original request ID to check pickup and reply.
+
 ## Before posting an issue
 
 Share the failing action, state, app versions, and redacted error. Remove conversation text, account files, authentication tokens, database files, and private server details. The self-check does not send chat messages:

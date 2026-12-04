@@ -19,7 +19,7 @@ IDENT = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$')
 UUID = re.compile(r'^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$', re.I)
 DESKTOP_PIPE = r'\\.\pipe\codex-ipc'
 PIPE_MISSING = 'connect ENOENT ' + DESKTOP_PIPE
-INBOX_HINT = '已存入目标聊天的反重力收件箱，等待 Codex 领取；在该 Codex 聊天说“收反重力消息”即可。请保留原 requestId。'
+INBOX_HINT = '消息已入箱。请凭原 requestId 查询领取与回信。持续待领取时运行 Install.ps1 -Check 检查后台服务和登录启动项。'
 
 
 def push_pipe_missing():
@@ -34,7 +34,7 @@ def push_pipe_missing():
 
 def prefer_inbox():
     """Use supported native delivery before considering the old desktop transport."""
-    return bool(os.environ.get('CODEX_PEER_CONTROL_SOCKET') or native_delivery.queue_command() or push_pipe_missing())
+    return bool(os.environ.get('CODEX_PEER_MANAGE_DAEMON') == '1' or os.environ.get('CODEX_PEER_CONTROL_SOCKET') or native_delivery.queue_command() or push_pipe_missing())
 
 
 NOTIFY_RETRY_DELAYS = (5, 20, 60)
@@ -297,7 +297,7 @@ class Outbox:
                 result.update(notificationState=row['notify_state'],notificationNote=row['notify_note'])
             if row['notify_state'] == 'native_queued':
                 result['initialWakeStatus'] = native_delivery.queue_wake_status(row['notify_note'] or '')
-                result['notificationNote'] = 'Codex 已接收入队通知。'
+                result['notificationNote'] = row['notify_note'] or 'Codex 已接收入队通知。'
                 if row['turn_id']:
                     result.update(wakeStatus='turn_started',turnId=row['turn_id'])
                 elif row['state'] == 'inbox':

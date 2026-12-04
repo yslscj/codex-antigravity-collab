@@ -1,8 +1,10 @@
 {
-  "version": "3.2.1",
+  "version": "3.2.2",
   "targetPlatform": "Windows x64",
   "packagedCore": "Codex-Antigravity collaboration only",
-  "pythonRegressionTests": 78,
+  "pythonRegressionTests": 87,
+  "windowsLoginShortcutColdStart": "isolated Windows profile; actual shortcut and worker",
+  "workerRecoveryBeforeQueue": "passed with stopped isolated worker",
   "pythonRegressionResult": "passed",
   "desktopIpcTransportTests": "passed",
   "previousWindowsPowerShell51InstallerVerification": "3.0.1",

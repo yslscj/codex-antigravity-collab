@@ -1,4 +1,4 @@
-# Codex ↔ 反重力协作 v3.2.1
+# Codex ↔ 反重力协作 v3.2.2
 
 这是 Windows x64 上 **Codex 桌面版与 Antigravity（反重力）独立桌面版**的双向协作包。包含已修复的消息发送、回执回读、长对话去重读取和 Node 路径问题；不需要安装 DSH。
 
@@ -13,7 +13,7 @@
 
 3. 按输出提示，在反重力「自定义扩展 → 已安装 → MCP 服务 → codex-reader → 更多操作」重启该服务；再完整退出并重新打开反重力一次，加载 Codex → 反重力的后台协作桥。在 Codex 发起一个新回合以加载协作说明。
 
-安装器会寻找 Python 3.10+ 和 Node 22+（包括已安装 Codex 的运行环境），把 Node 与需要的 DLL 复制到本插件固定目录，并在配置中写入完整路径。**不从网络下载软件，不依赖反重力继承 Codex 的 PATH。** 本包不附带解释器二进制文件。
+安装器会寻找 Python 3.10+（含 `pythonw.exe`）和 Node 22+，用本机 Node 建立固定路径。后台唤醒需要支持 `queue --resume` 的 Codex CLI。首次安装缺少该运行包时，安装器会通过当前用户的 WinGet 安装官方 `OpenAI.Codex`。在受限网络中可以预装该包。若仅需基础插件，可显式传入 `-SkipBackgroundWake` 跳过新后台服务的配置，自检会显示 `not-configured`。
 
 若自动查找失败，指定朋友电脑上实际存在的路径：
 
@@ -43,9 +43,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath 'C
 
 ### 空闲聊天自动接手
 
-插件在后台通知目标聊天并观察回执。升级安装会移除旧的自动打开窗口设置。安装后重载反重力的 `codex-reader` MCP 服务，即可让正在运行的服务使用新版。
+安装器会启动当前用户的 Codex 后台服务，并在 Windows 的「启动」目录注册一个名为 `Codex Antigravity Background Handoffs` 的快捷方式。登录后由无窗口的 `pythonw.exe` 拉起服务。首次投递和以后每次需要队列唤醒时都会检查服务，进程中途停止也可恢复。反重力运行且双方账号有效时，可以直接派单给未打开的聊天。
 
-插件最多观察 90 秒，并分别记录开轮、领取和回信。目标暂未接手时，消息留在收件箱，稍后可凭原编号查看，也可以等你方便时在目标聊天说“收反重力消息”。
+消息入队、开始处理、领取、回信分别记在回执上。90 秒观察结束后仍可用原编号查回信。后台服务无法启动时，自检会报告失败；已提交但结果不明的通知保留原编号。
 
 ### 本机文件
 
@@ -65,7 +65,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath 'C
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -Check
 ```
 
-自检验证 Node、MCP 启动和两个工具定义，不发送聊天消息。出现 Node 报错时查看配置中 `CODEX_PEER_NODE` 是否为存在的完整路径，并重启 MCP 服务。
+自检验证 Node、MCP 工具、登录启动项、后台服务和队列能力。`backgroundWake: ready` 表示服务和启动入口就绪。真实领取和回复另看派单回执。
 
 ## 本包内容
 

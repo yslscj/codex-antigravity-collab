@@ -4,6 +4,7 @@ param(
   [string]$HomePath,
   [string]$InstallDir,
   [switch]$Check,
+  [switch]$SkipBackgroundWake,
   [switch]$NoGlobalInstructions
 )
 $ErrorActionPreference = 'Stop'
@@ -43,6 +44,7 @@ if ($NodePath) { $arguments += @('--node',$NodePath) }
 if ($HomePath) { $arguments += @('--home',$HomePath) }
 if ($InstallDir) { $arguments += @('--install-dir',$InstallDir) }
 if ($Check) { $arguments += '--check' }
+if ($SkipBackgroundWake) { $arguments += '--skip-background-wake' }
 if ($NoGlobalInstructions) { $arguments += '--no-global-instructions' }
 $savedErrorPreference = $ErrorActionPreference
 try {

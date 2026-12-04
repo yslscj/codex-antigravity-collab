@@ -19,7 +19,7 @@ class Tests(unittest.TestCase):
         (config/'config.json').write_text(json.dumps({'otherSetting':17,'userSettings':{'globalPermissionGrants':{'allow':['existing-permission']}}}),encoding='utf-8')
         (cls.home/'.codex').mkdir()
         (cls.home/'.codex/AGENTS.md').write_text('# 原来的工作规则\n保留此内容。\n',encoding='utf-8')
-        cls.result=installer.install(home=cls.home,node=cls.node)
+        cls.result=installer.install(home=cls.home,node=cls.node,skip_background=True)
     @classmethod
     def tearDownClass(cls):cls.temp.cleanup()
 
@@ -47,7 +47,7 @@ class Tests(unittest.TestCase):
         env=config['mcpServers']['codex-reader']['env']
         env.update(CODEX_PEER_OPEN_IDLE_CHAT='1',KEEP_CUSTOM='retained')
         config_path.write_text(json.dumps(config),encoding='utf-8')
-        again=installer.install(home=self.home,node=self.node)
+        again=installer.install(home=self.home,node=self.node,skip_background=True)
         env=json.loads(config_path.read_text(encoding='utf-8'))['mcpServers']['codex-reader']['env']
         self.assertNotIn('CODEX_PEER_OPEN_IDLE_CHAT',env)
         self.assertEqual(env['KEEP_CUSTOM'],'retained')

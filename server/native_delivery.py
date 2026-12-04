@@ -1,5 +1,6 @@
 """Wake a Codex inbox via public CLI interfaces, keeping peer content in tool output."""
 import json
+import background_wake
 from contextlib import ExitStack, contextmanager
 from functools import lru_cache, partial
 import os
@@ -58,7 +59,7 @@ class Rpc:
                 self.responses.put(None)
         threading.Thread(target=read,daemon=True).start()
         try:
-            self.call('initialize',{'clientInfo':{'name':'antigravity_collab','version':'3.2.1'}})
+            self.call('initialize',{'clientInfo':{'name':'antigravity_collab','version':'3.2.2'}})
             self.write({'method':'initialized'})
         except BaseException:
             self.__exit__(None,None,None)
@@ -200,7 +201,8 @@ def _queue_flags(exe, identity):
 def queue_command():
     from codex_reader import executable
     try:
-        exe = executable()
+        exe = (str(background_wake.managed_cli(os.environ['CODEX_HOME']))
+               if os.environ.get('CODEX_PEER_MANAGE_DAEMON') == '1' else executable())
         stamp = Path(exe).stat()
         flags = _queue_flags(exe, (stamp.st_mtime_ns, stamp.st_size, stamp.st_ino))
         if {'--thread', '--message'} <= flags:
@@ -212,6 +214,11 @@ def queue_command():
 
 def cli_queue(thread,notice):
     from codex_reader import redact
+    if os.environ.get('CODEX_PEER_MANAGE_DAEMON') == '1':
+        try:
+            background_wake.ensure_running(Path(os.environ['CODEX_HOME']))
+        except (KeyError, OSError, ValueError, subprocess.SubprocessError) as exc:
+            return 'unavailable', 'Local worker unavailable before queueing. ' + redact(str(exc))[-240:]
     command = queue_command()
     if command is None:
         return 'unavailable','Codex queue could not be located or started.'

@@ -49,7 +49,7 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath 'C:\path\python.exe' -NodePath 'C:\path\node.exe'
 ```
 
-本包不分发解释器二进制文件，也不联网下载软件。安装器把本机可用的 Node 和所需 DLL 放进插件固定目录，在 MCP 配置中写入完整路径，解决反重力独立启动后找不到 Node 的问题。
+安装器复用本机 Python 和 Node，优先使用已有的 Codex 后台服务。缺少完整运行包时，会通过 WinGet 安装官方 `OpenAI.Codex`。Windows 登录后服务静默启动，派单前还会检查服务是否在线，必要时自动拉起。运行 `Install.ps1 -Check` 可核对登录启动项、后台服务和队列能力。
 
 ## 为真实接续处理的几个问题
 

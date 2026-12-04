@@ -74,7 +74,7 @@ Run the local self-check at any time:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -Check
 ```
 
-The installer makes **no network downloads**. Python and Node binaries are **not bundled**. It copies a working Node runtime from your computer into a stable plugin directory, verifies it, and writes the explicit path into MCP configuration.
+The installer reuses local Python and Node. It provisions the official Codex background worker for the current Windows user, using WinGet to install `OpenAI.Codex` if needed. After Windows sign-in it starts the worker silently. The first queued handoff also checks the worker and can start it again. `Install.ps1 -Check` verifies the startup shortcut, the running worker and queue support.
 
 ## Built for the problems that break real handoffs
 
