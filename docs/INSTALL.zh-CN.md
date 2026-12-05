@@ -1,4 +1,4 @@
-# Codex ↔ 反重力协作 v3.2.2
+# Codex ↔ 反重力协作 v3.2.3
 
 这是 Windows x64 上 **Codex 桌面版与 Antigravity（反重力）独立桌面版**的双向协作包。包含已修复的消息发送、回执回读、长对话去重读取和 Node 路径问题；不需要安装 DSH。
 
@@ -46,6 +46,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath 'C
 安装器会启动当前用户的 Codex 后台服务，并在 Windows 的「启动」目录注册一个名为 `Codex Antigravity Background Handoffs` 的快捷方式。登录后由无窗口的 `pythonw.exe` 拉起服务。首次投递和以后每次需要队列唤醒时都会检查服务，进程中途停止也可恢复。反重力运行且双方账号有效时，可以直接派单给未打开的聊天。
 
 消息入队、开始处理、领取、回信分别记在回执上。90 秒观察结束后仍可用原编号查回信。后台服务无法启动时，自检会报告失败；已提交但结果不明的通知保留原编号。
+
+### UAC 关闭时的可选后台接单
+
+如果 `codex app-server daemon start` 提示必须从非提权终端运行，可以选用本地 App Server。请在安装器使用的 Python 环境中安装以下两个包。登录启动项使用隔离模式，依赖应装在该环境中，例如专用虚拟环境。
+
+```powershell
+& 'C:\path\python.exe' -m pip install pywin32 websocket-client
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PrivateAppServer -PythonPath 'C:\path\python.exe'
+```
+
+这条路径使用已安装的 Codex 桌面版及其 `queue --resume --remote`，只监听当前 Windows 用户可访问的本地套接字。启动器用 Windows 的普通用户级 SAFER 令牌运行 App Server，保留同一个用户和 `CODEX_HOME`，无需修改 UAC，也无需由安装器通过 WinGet 获取托管运行包。新版 Codex 桌面版、含 `pythonw.exe` 的 Python 以及支持 Unix 套接字的 Windows `curl.exe` 均需可用。
+
+`-Check` 返回 `backgroundWake: private-ready` 表示该套接字和登录启动项已就绪。重新安装会沿用已配置的后台方式，保留原有回执。如果已配置默认托管守护进程，请先处理原后台配置再切换，以免运行两个后台进程。
 
 ### 本机文件
 

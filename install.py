@@ -15,13 +15,14 @@ sys.path.insert(0, str(PACKAGE / 'server'))
 sys.path.insert(0, str(PACKAGE / 'scripts'))
 import background_install
 import background_wake
+import private_app_server
 
-VERSION = '3.2.2'
+VERSION = '3.2.3'
 MARK_START = '<!-- codex-antigravity-collab:start -->'
 MARK_END = '<!-- codex-antigravity-collab:end -->'
 CREATE_FLAGS = getattr(subprocess,'CREATE_NO_WINDOW',0)
 SERVER_FILES = ['codex_reader.py','codex_messaging.py','local_codex_store.py','delivery_guard.py',
-                'codex-peer.mjs','conversation-text.mjs','send-cli.mjs','antigravity_bridge.py','peer_inbox.py','native_delivery.py','background_wake.py']
+                'codex-peer.mjs','conversation-text.mjs','send-cli.mjs','antigravity_bridge.py','peer_inbox.py','native_delivery.py','background_wake.py','private_app_server.py']
 
 def execute(args, timeout=10, input=None, env=None):
     return subprocess.run([str(a) for a in args],input=input,text=True,encoding='utf-8',
@@ -115,7 +116,18 @@ def check(home=None,install_dir=None):
     answers=[json.loads(line) for line in smoke.stdout.splitlines()]
     names=[t['name'] for t in answers[1]['result']['tools']]
     if set(names)!={'codex_conversations','codex_send_message'}: raise ValueError('MCP tool definitions incorrect.')
-    managed = mcp.get('env', {}).get('CODEX_PEER_MANAGE_DAEMON') == '1'
+    env = mcp.get('env', {})
+    managed = env.get('CODEX_PEER_MANAGE_DAEMON') == '1'
+    private = env.get(private_app_server.SOCKET_ENV)
+    if private:
+        private_app_server.require_dependencies()
+        private_app_server.websocket_client()
+        if managed or Path(private) != private_app_server.socket_path(target):
+            raise ValueError('Private app-server configuration does not match this installation.')
+        background_install.setup_login(base, codex, server.parent/'private_app_server.py', home is not None, check=True)
+        background_install.require_queue(codex, private_app_server.installed_cli(), remote=True)
+        if not private_app_server.ready(Path(private)):
+            raise ValueError('The private local app server is not responding. Re-run Install.ps1 -PrivateAppServer.')
     if managed:
         if not (server.parent/'background_wake.py').is_file():
             raise ValueError('Background login helper missing. Re-run Install.ps1.')
@@ -123,12 +135,12 @@ def check(home=None,install_dir=None):
         background_install.require_queue(codex)
         if background_wake.status(background_wake.managed_cli(codex), codex).get('status') != 'running':
             raise ValueError('Login shortcut is installed but the local worker is not responding. Re-run Install.ps1.')
-    return {'result':'passed','backgroundWake':'ready' if managed else 'not-configured',
+    return {'result':'passed','backgroundWake':'private-ready' if private else 'ready' if managed else 'not-configured',
             'version':answers[0]['result']['serverInfo']['version'],'nodeVersion':version,
             'tools':names,'node':str(node),'sidecarConfigured':(base/'.gemini/config/sidecars/codex-collab/sidecar.json').exists(),
             'skillInstalled':(codex/'skills/codex-antigravity-collab/SKILL.md').exists()}
 
-def install(home=None,install_dir=None,node=None,global_instructions=True,skip_background=False):
+def install(home=None,install_dir=None,node=None,global_instructions=True,skip_background=False,private_background=False):
     if sys.version_info<(3,10): raise ValueError('Python 3.10+ required.')
     verify_package()
     base,codex,target=paths_for(home,install_dir)
@@ -141,7 +153,17 @@ def install(home=None,install_dir=None,node=None,global_instructions=True,skip_b
     grants=user_settings.setdefault('globalPermissionGrants',{})
     if not isinstance(grants,dict) or not isinstance(grants.get('allow',[]),list): raise ValueError('Invalid permission grants format.')
     previous_env = config['mcpServers'].get('codex-reader', {}).get('env', {})
-    managed = not skip_background or previous_env.get('CODEX_PEER_MANAGE_DAEMON') == '1'
+    if private_background and skip_background:
+        raise ValueError('Choose either -PrivateAppServer or -SkipBackgroundWake.')
+    private = private_background or bool(previous_env.get(private_app_server.SOCKET_ENV))
+    was_managed = previous_env.get('CODEX_PEER_MANAGE_DAEMON') == '1'
+    if private and was_managed:
+        raise ValueError('A managed daemon is already configured. Keep that mode or remove its configuration before changing modes.')
+    managed = not private and (not skip_background or was_managed)
+    if private:
+        private_app_server.require_dependencies()
+        private_app_server.websocket_client()
+        background_install.require_queue(codex, private_app_server.installed_cli(), remote=True)
     if managed:
         background_install.provision(codex)
     rule_path=base/'.gemini/config/rules/codex-conversations.md'
@@ -162,6 +184,12 @@ def install(home=None,install_dir=None,node=None,global_instructions=True,skip_b
     server_dir=target/'server'; server_dir.mkdir(parents=True,exist_ok=True)
     for name in SERVER_FILES:
         shutil.copy2(PACKAGE/'server'/name,server_dir/name)
+    if private:
+        socket = private_app_server.socket_path(target)
+        socket.parent.parent.mkdir(exist_ok=True)
+        codex.mkdir(parents=True, exist_ok=True)
+        private_app_server.ensure_running(codex, socket)
+        background_install.setup_login(base, codex, server_dir/'private_app_server.py', home is not None)
     if managed:
         background_install.setup_login(base, codex, server_dir/'background_wake.py', home is not None)
     runtime=server_dir/'runtime/node';runtime.mkdir(parents=True,exist_ok=True)
@@ -188,6 +216,8 @@ def install(home=None,install_dir=None,node=None,global_instructions=True,skip_b
     env.pop('CODEX_PEER_OPEN_IDLE_CHAT', None)
     if managed:
         env['CODEX_PEER_MANAGE_DAEMON'] = '1'
+    if private:
+        env[private_app_server.SOCKET_ENV] = str(socket)
     env.update({'CODEX_READER_POLICY_VERSION':VERSION,'CODEX_PEER_NODE':str(installed_node),
         'CODEX_READER_STATE':str(target/'state/delivery-state.sqlite3'),
         'CODEX_MESSAGING_STATE':str(target/'state/message-outbox.sqlite3'),
@@ -223,9 +253,10 @@ def main():
     parser.add_argument('--home');parser.add_argument('--install-dir');parser.add_argument('--node')
     parser.add_argument('--check',action='store_true');parser.add_argument('--no-global-instructions',action='store_true')
     parser.add_argument('--skip-background-wake', action='store_true', help='Install without provisioning a new local worker.')
+    parser.add_argument('--private-app-server', action='store_true', help='Use a reduced-privilege Windows app server on a user-private local socket.')
     args=parser.parse_args()
     try:
-        result=check(args.home,args.install_dir) if args.check else install(args.home,args.install_dir,args.node,not args.no_global_instructions,args.skip_background_wake)
+        result=check(args.home,args.install_dir) if args.check else install(args.home,args.install_dir,args.node,not args.no_global_instructions,args.skip_background_wake,args.private_app_server)
     except Exception as exc:
         print('ERROR: '+str(exc),file=sys.stderr);return 1
     print(json.dumps(result,ensure_ascii=False,indent=2));return 0

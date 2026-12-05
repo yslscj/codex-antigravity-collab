@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from io import StringIO
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import background_install as setup
 import background_wake as wake
 import native_delivery
+import private_app_server
 
 
 class BackgroundWake(unittest.TestCase):
@@ -51,6 +53,36 @@ class BackgroundWake(unittest.TestCase):
             self.assertEqual(wake.ensure_running(self.home)["status"], "running")
             status.assert_called_once_with(self.exe, self.home)
             run.assert_not_called()
+
+    @unittest.skipUnless(private_app_server.HAS_WINDOWS_SUPPORT, 'Windows with pywin32')
+    def test_private_login_shortcut_imports_real_worker_dependencies(self):
+        helper = self.home / 'private_app_server.py'
+        worker = Path(private_app_server.__file__).resolve()
+        helper.write_text(
+            "import runpy, sys\nfrom pathlib import Path\n"
+            f"module = runpy.run_path({str(worker)!r})\n"
+            "module['require_dependencies']()\n"
+            "Path(sys.argv[1], 'ready').write_text(str(sys.flags.isolated))\n", encoding='utf-8')
+        setup.setup_login(self.home, self.home, helper, isolated=True)
+        link, = self.home.rglob('*.lnk')
+        os.startfile(str(link))
+        marker = self.home / 'ready'
+        for _ in range(100):
+            if marker.exists() and marker.stat().st_size:
+                break
+            time.sleep(.05)
+        self.assertEqual(marker.read_text(), '1')
+
+    def test_denied_private_directory_is_never_used_for_error_logging(self):
+        socket = self.home / 'control.sock'
+        with patch.object(private_app_server, 'socket_path', return_value=socket), \
+                patch.object(private_app_server, 'require_dependencies'), \
+                patch.object(private_app_server, 'prepare_directory', side_effect=ValueError('directory rejected')), \
+                patch.object(sys, 'argv', ['private_app_server.py', str(self.home)]), \
+                patch.object(sys, 'stderr', new_callable=StringIO) as diagnostic:
+            self.assertEqual(private_app_server.main(), 1)
+            self.assertIn('directory rejected', diagnostic.getvalue())
+        self.assertFalse((self.home / 'startup-error.log').exists())
 
     def test_cold_start_requires_an_independent_health_response(self):
         with patch.object(wake, "status", side_effect=[{}, {"status": "running"}]), patch.object(wake, "run", return_value=Mock(returncode=0)) as run:
@@ -98,3 +130,29 @@ class BackgroundWake(unittest.TestCase):
             start.assert_called_once_with(self.home)
             self.assertEqual(submit.call_args.args[0][-1], "--resume")
             self.assertEqual(submit.call_count, 1)
+
+    def test_private_socket_is_ready_before_queueing_and_uses_remote_resume(self):
+        socket = self.home / 'private socket' / 'control.sock'
+        env = {'CODEX_HOME': str(self.home), private_app_server.SOCKET_ENV: str(socket)}
+        with patch.dict(os.environ, env), patch.object(private_app_server, 'ensure_running') as start, patch.object(native_delivery, 'queue_command', return_value=(str(self.exe), True)), patch.object(subprocess, 'run', return_value=Mock(returncode=0, stderr='')) as submit:
+            self.assertEqual(native_delivery.cli_queue('thread', 'notice')[0], 'native_queued')
+            start.assert_called_once_with(self.home, socket)
+            self.assertEqual(submit.call_args.args[0][-3:], ['--resume', '--remote', 'unix://' + socket.as_posix()])
+            self.assertEqual(submit.call_count, 1)
+
+    def test_private_socket_failure_does_not_submit_to_queue(self):
+        socket = self.home / 'private' / 'control.sock'
+        env = {'CODEX_HOME': str(self.home), private_app_server.SOCKET_ENV: str(socket)}
+        with patch.dict(os.environ, env), patch.object(private_app_server, 'ensure_running', side_effect=ValueError('server down')), patch.object(native_delivery, 'queue_command', return_value=(str(self.exe), True)), patch.object(subprocess, 'run') as submit:
+            self.assertEqual(native_delivery.cli_queue('thread', 'notice')[0], 'unavailable')
+            submit.assert_not_called()
+
+    @unittest.skipUnless(private_app_server.HAS_WINDOWS_SUPPORT, 'Windows with optional pywin32')
+    def test_private_directory_creation_does_not_rewrite_existing_permissions(self):
+        private = self.home / 'private'
+        private_app_server.prepare_directory(private)
+        private_app_server.prepare_directory(private)
+        unrelated = self.home / 'unrelated'
+        unrelated.mkdir()
+        with self.assertRaisesRegex(ValueError, 'current Windows user'):
+            private_app_server.prepare_directory(unrelated)

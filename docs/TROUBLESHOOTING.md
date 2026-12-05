@@ -30,7 +30,11 @@ Run the self-check and include Codex/Antigravity versions in an issue. Local des
 
 Run `Install.ps1 -Check` as the Windows user who installed the bridge. A configured installation checks the login shortcut, the local worker and `queue --resume`. Re-run the installer to restore a missing shortcut or stopped worker. For `not-configured`, run the default installer. Antigravity must be running to send or poll, and Codex needs valid account credentials. Use the original request ID to check pickup and reply.
 
+If the managed daemon rejects the Windows terminal as elevated, `Install.ps1 -PrivateAppServer` is an opt-in alternative. It uses the locally installed Codex Desktop CLI and a current-user-only Unix socket. The worker is started with a reduced-privilege Windows token. See [setup and dependencies](INSTALL.zh-CN.md#uac-关闭时的可选后台接单). For a private worker that cannot start, check `state/private-app-server/server.log` under the bridge install directory.
+
 ## Before posting an issue
+
+For a private login failure, run the private helper with the installation's Python interpreter and the same `-I -B` flags used by its shortcut to see the startup diagnostic on stderr. Python must load pywin32 from the selected environment. The MCP interpreter also needs websocket-client for live status and interruption. A directory rejected by the permissions check receives no diagnostic file.
 
 Share the failing action, state, app versions, and redacted error. Remove conversation text, account files, authentication tokens, database files, and private server details. The self-check does not send chat messages:
 
