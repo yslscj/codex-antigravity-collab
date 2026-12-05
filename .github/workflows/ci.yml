@@ -12,7 +12,7 @@ on:
       release_tag:
         description: Version tag matching release-verification.json
         type: string
-        default: v3.2.2
+        default: v3.2.3
 
 permissions:
   contents: read
@@ -34,6 +34,8 @@ jobs:
       - name: Python regression and isolated installation tests
         shell: pwsh
         run: |
+          python -m pip install pywin32 websocket-client
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:PYTHONDONTWRITEBYTECODE = '1'
           $env:PYTHONPATH = Join-Path $PWD 'server'
           $env:COLLAB_TEST_NODE = (Get-Command node).Source

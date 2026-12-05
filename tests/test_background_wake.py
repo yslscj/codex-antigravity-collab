@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from io import StringIO
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,36 @@ class BackgroundWake(unittest.TestCase):
             self.assertEqual(wake.ensure_running(self.home)["status"], "running")
             status.assert_called_once_with(self.exe, self.home)
             run.assert_not_called()
+
+    @unittest.skipUnless(private_app_server.HAS_WINDOWS_SUPPORT, 'Windows with pywin32')
+    def test_private_login_shortcut_imports_real_worker_dependencies(self):
+        helper = self.home / 'private_app_server.py'
+        worker = Path(private_app_server.__file__).resolve()
+        helper.write_text(
+            "import runpy, sys\nfrom pathlib import Path\n"
+            f"module = runpy.run_path({str(worker)!r})\n"
+            "module['require_dependencies']()\n"
+            "Path(sys.argv[1], 'ready').write_text(str(sys.flags.isolated))\n", encoding='utf-8')
+        setup.setup_login(self.home, self.home, helper, isolated=True)
+        link, = self.home.rglob('*.lnk')
+        os.startfile(str(link))
+        marker = self.home / 'ready'
+        for _ in range(100):
+            if marker.exists() and marker.stat().st_size:
+                break
+            time.sleep(.05)
+        self.assertEqual(marker.read_text(), '1')
+
+    def test_denied_private_directory_is_never_used_for_error_logging(self):
+        socket = self.home / 'control.sock'
+        with patch.object(private_app_server, 'socket_path', return_value=socket), \
+                patch.object(private_app_server, 'require_dependencies'), \
+                patch.object(private_app_server, 'prepare_directory', side_effect=ValueError('directory rejected')), \
+                patch.object(sys, 'argv', ['private_app_server.py', str(self.home)]), \
+                patch.object(sys, 'stderr', new_callable=StringIO) as diagnostic:
+            self.assertEqual(private_app_server.main(), 1)
+            self.assertIn('directory rejected', diagnostic.getvalue())
+        self.assertFalse((self.home / 'startup-error.log').exists())
 
     def test_cold_start_requires_an_independent_health_response(self):
         with patch.object(wake, "status", side_effect=[{}, {"status": "running"}]), patch.object(wake, "run", return_value=Mock(returncode=0)) as run:

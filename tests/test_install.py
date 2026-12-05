@@ -75,6 +75,7 @@ class Tests(unittest.TestCase):
         home=Path(self.temp.name)/'private-settings'
         cli=home/'codex.exe'
         with patch.object(installer.private_app_server,'require_dependencies'), \
+                patch.object(installer.private_app_server,'websocket_client'), \
                 patch.object(installer.private_app_server,'installed_cli',return_value=cli), \
                 patch.object(installer.private_app_server,'ensure_running') as start, \
                 patch.object(installer.private_app_server,'ready',return_value=True), \

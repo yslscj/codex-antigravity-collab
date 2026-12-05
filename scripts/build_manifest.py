@@ -23,4 +23,4 @@ if __name__=='__main__':
         assert manifest.read_text(encoding='utf-8')==expected,'Manifest differs; run python scripts/build_manifest.py'
         print('Manifest verified')
     else:
-        manifest.write_text(expected,encoding='utf-8');print('Manifest generated')
+        manifest.write_bytes(expected.encode('utf-8'));print('Manifest generated')

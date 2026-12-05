@@ -34,6 +34,8 @@ If the managed daemon rejects the Windows terminal as elevated, `Install.ps1 -Pr
 
 ## Before posting an issue
 
+For a private login failure, run the private helper with the installation's Python interpreter and the same `-I -B` flags used by its shortcut to see the startup diagnostic on stderr. Python must load pywin32 from the selected environment. The MCP interpreter also needs websocket-client for live status and interruption. A directory rejected by the permissions check receives no diagnostic file.
+
 Share the failing action, state, app versions, and redacted error. Remove conversation text, account files, authentication tokens, database files, and private server details. The self-check does not send chat messages:
 
 ```powershell

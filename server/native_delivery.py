@@ -33,6 +33,14 @@ class RpcError(ValueError):
         super().__init__('Codex declined '+method+': '+str(error.get('message',''))[:200])
 
 
+def observe_turn(observed, value):
+    if value.get('method') in ('turn/started', 'turn/completed'):
+        params = value.get('params', {})
+        turn = params.get('turn', {})
+        if params.get('threadId') and turn.get('id'):
+            observed[params['threadId']] = (turn['id'], turn.get('status'))
+
+
 class Rpc:
     """A short-lived client connection. Closing the proxy leaves its server running."""
     def __init__(self, command, timeout=4):
@@ -49,18 +57,14 @@ class Rpc:
             try:
                 for line in self.process.stdout:
                     value=json.loads(line)
-                    if value.get('method') in ('turn/started','turn/completed'):
-                        params=value.get('params',{})
-                        turn=params.get('turn',{})
-                        if params.get('threadId') and turn.get('id'):
-                            self.observed[params['threadId']] = (turn['id'],turn.get('status'))
+                    observe_turn(self.observed, value)
                     if 'id' in value and ('result' in value or 'error' in value):
                         self.responses.put(value)
             finally:
                 self.responses.put(None)
         threading.Thread(target=read,daemon=True).start()
         try:
-            self.call('initialize',{'clientInfo':{'name':'antigravity_collab','version':'3.2.2'}})
+            self.call('initialize',{'clientInfo':{'name':'antigravity_collab','version':'3.2.3'}})
             self.write({'method':'initialized'})
         except BaseException:
             self.__exit__(None,None,None)
@@ -107,27 +111,69 @@ def owner(sock=None):
     return Rpc(cmd)
 
 
+class PrivateRpc:
+    def __init__(self, ws, timeout):
+        self.ws = ws
+        self.timeout = timeout
+        self.sequence = 0
+        self.observed = {}
+
+    def call(self, method, params):
+        self.sequence += 1
+        self.ws.settimeout(self.timeout)
+        self.ws.send(json.dumps({'id': self.sequence, 'method': method, 'params': params}))
+        end = time.monotonic() + self.timeout
+        while time.monotonic() < end:
+            self.ws.settimeout(max(.001, end - time.monotonic()))
+            value = json.loads(self.ws.recv())
+            observe_turn(self.observed, value)
+            if value.get('id') == self.sequence:
+                if 'error' in value:
+                    raise RpcError(method, value['error'])
+                if 'result' in value:
+                    return value['result']
+        raise TimeoutError('Private app-server request timed out.')
+
+
 @contextmanager
-def owning_session(thread, connection=None):
+def private_owner(path):
+    with private_app_server.control_connection(Path(path), timeout=4) as ws:
+        client = PrivateRpc(ws, timeout=4)
+        client.call('initialize', {'clientInfo': {'name': 'antigravity_collab', 'version': '3.2.3'}})
+        ws.send(json.dumps({'method': 'initialized'}))
+        yield client
+
+
+@contextmanager
+def owning_session(thread, connection=None, expected=None):
     configured = os.environ.get('CODEX_PEER_CONTROL_SOCKET')
     candidates = [connection] if connection else [owner]
+    private = os.environ.get(private_app_server.SOCKET_ENV)
+    if connection is None and private:
+        candidates.insert(0, partial(private_owner, private))
     if connection is None and configured:
         candidates.insert(0, partial(owner, configured))
     reached = False
-    for connect in candidates:
-        with ExitStack() as stack:
+    with ExitStack() as stack:
+        fallback = None
+        for connect in candidates:
             try:
                 client = stack.enter_context(connect())
                 has_thread = loaded(client, thread)
                 reached = True
+                if not has_thread:
+                    continue
+                current = state(client, thread)
             except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError):
                 continue
-            if has_thread:
+            if current['status'] == 'active' and (not expected or current['activeTurnId'] == expected):
                 yield client
                 return
-    if not reached:
-        raise OSError('No reachable Codex control connection.')
-    yield None
+            if fallback is None:
+                fallback = client
+        if not reached:
+            raise OSError('No reachable Codex control connection.')
+        yield fallback
 
 def loaded(client,thread):
     cursor=None
@@ -268,7 +314,7 @@ def deliver(row, *, connection=None, enqueue=cli_queue, on_interrupt=None):
     expected=row.get('interrupt_turn')
     phase='inspect'
     try:
-        with owning_session(thread,connection) as client:
+        with owning_session(thread,connection,expected) as client:
             current=state(client,thread) if client is not None else {'status':'notLoaded','activeTurnId':None}
             if expected:
                 if current['activeTurnId']!=expected:

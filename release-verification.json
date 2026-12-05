@@ -1,8 +1,9 @@
 {
-  "version": "3.2.2",
+  "version": "3.2.3",
   "targetPlatform": "Windows x64",
   "packagedCore": "Codex-Antigravity collaboration only",
-  "pythonRegressionTests": 87,
+  "pythonRegressionTests": 95,
+  "privateModeWindowsSignInRoundTrip": "pending real interactive sign-in",
   "windowsLoginShortcutColdStart": "isolated Windows profile; actual shortcut and worker",
   "workerRecoveryBeforeQueue": "passed with stopped isolated worker",
   "pythonRegressionResult": "passed",

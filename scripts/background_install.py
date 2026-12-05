@@ -20,7 +20,17 @@ def setup_login(base, codex, helper, isolated, check=False):
     folder = (base / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup"
               if isolated else windows_shortcut.startup_directory())
     path = folder / LINK
-    args = subprocess.list2cmdline(["-I", "-S", "-B", str(helper), str(codex)])
+    flags = ["-I", "-S", "-B"]
+    if helper.name == "private_app_server.py":
+        flags = ["-I", "-B"]
+        probe = subprocess.run([sys.executable, *flags, "-c",
+                                "import msvcrt, ntsecuritycon, pywintypes, win32api, win32con, win32event, "
+                                "win32file, win32process, win32security"],
+                               capture_output=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if probe.returncode:
+            raise ValueError("Install pywin32 in the selected Python environment (a virtual environment is supported); "
+                             "the isolated login helper cannot use user-site packages.")
+    args = subprocess.list2cmdline([*flags, str(helper), str(codex)])
     if path.exists():
         target, previous, owner = windows_shortcut.read(path)
         if target == pythonw and previous == args:

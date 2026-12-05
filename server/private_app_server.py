@@ -5,10 +5,11 @@ from ctypes import wintypes
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 
 try:
     import msvcrt
@@ -42,6 +43,46 @@ def socket_path(install_dir):
 def require_dependencies():
     if not HAS_WINDOWS_SUPPORT:
         raise ValueError('Private App Server needs Windows and pywin32 in the selected Python runtime.')
+
+
+def websocket_client():
+    try:
+        from websocket import create_connection, WebSocketException
+    except ImportError as error:
+        raise ValueError('Install websocket-client in the Python environment used by codex-reader.') from error
+    return create_connection, WebSocketException
+
+
+@contextmanager
+def control_connection(path, timeout):
+    """Open a WebSocket over this user's Windows AF_UNIX endpoint only."""
+    if not path.is_absolute() or not path.parent.is_dir():
+        raise ValueError('Private app-server socket directory is unavailable.')
+    prepare_directory(path.parent)
+    connect_ws, websocket_error = websocket_client()
+    # CPython on Windows can create AF_UNIX sockets but cannot marshal sockaddr_un.
+    class UnixAddress(ctypes.Structure):
+        _fields_ = [('family', ctypes.c_ushort), ('path', ctypes.c_char * 108)]
+
+    encoded = os.fsencode(str(path))
+    if len(encoded) >= 108 or b'\x00' in encoded:
+        raise ValueError('Private socket path exceeds the Windows AF_UNIX path limit or contains NUL.')
+    address = UnixAddress(1, encoded)
+    winsock = ctypes.WinDLL('ws2_32')
+    winsock.connect.argtypes = [ctypes.c_size_t, ctypes.POINTER(UnixAddress), ctypes.c_int]
+    with socket.socket(1, socket.SOCK_STREAM) as stream:
+        if winsock.connect(stream.fileno(), ctypes.byref(address), ctypes.sizeof(address)) != 0:
+            raise ctypes.WinError(winsock.WSAGetLastError())
+        stream.settimeout(timeout)
+        try:
+            ws = connect_ws('ws://localhost/', socket=stream, timeout=timeout,
+                            suppress_origin=True, redirect_limit=0)
+            try:
+                yield ws
+            finally:
+                ws.shutdown()
+        except websocket_error as error:
+            raise OSError('Private app-server WebSocket connection failed.') from error
 
 
 def prepare_directory(directory):
@@ -193,8 +234,8 @@ def main():
             raise ValueError('Usage: private_app_server.py CODEX_HOME')
         ensure_running(Path(sys.argv[1]), socket)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
-        if socket.parent.is_dir():
-            (socket.parent / 'startup-error.log').write_text(str(error), encoding='utf-8')
+        if sys.stderr is not None:
+            print(str(error), file=sys.stderr)
         return 1
     return 0
 

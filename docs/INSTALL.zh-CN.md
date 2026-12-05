@@ -1,4 +1,4 @@
-# Codex ↔ 反重力协作 v3.2.2
+# Codex ↔ 反重力协作 v3.2.3
 
 这是 Windows x64 上 **Codex 桌面版与 Antigravity（反重力）独立桌面版**的双向协作包。包含已修复的消息发送、回执回读、长对话去重读取和 Node 路径问题；不需要安装 DSH。
 
@@ -49,10 +49,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath 'C
 
 ### UAC 关闭时的可选后台接单
 
-如果 `codex app-server daemon start` 提示必须从非提权终端运行，可以选用本地 App Server。先用安装器将选用的 Python 安装 `pywin32`，再运行：
+如果 `codex app-server daemon start` 提示必须从非提权终端运行，可以选用本地 App Server。请在安装器使用的 Python 环境中安装以下两个包。登录启动项使用隔离模式，依赖应装在该环境中，例如专用虚拟环境。
 
 ```powershell
-& 'C:\path\python.exe' -m pip install pywin32
+& 'C:\path\python.exe' -m pip install pywin32 websocket-client
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -PrivateAppServer -PythonPath 'C:\path\python.exe'
 ```
 

@@ -17,7 +17,7 @@ import background_install
 import background_wake
 import private_app_server
 
-VERSION = '3.2.2'
+VERSION = '3.2.3'
 MARK_START = '<!-- codex-antigravity-collab:start -->'
 MARK_END = '<!-- codex-antigravity-collab:end -->'
 CREATE_FLAGS = getattr(subprocess,'CREATE_NO_WINDOW',0)
@@ -121,6 +121,7 @@ def check(home=None,install_dir=None):
     private = env.get(private_app_server.SOCKET_ENV)
     if private:
         private_app_server.require_dependencies()
+        private_app_server.websocket_client()
         if managed or Path(private) != private_app_server.socket_path(target):
             raise ValueError('Private app-server configuration does not match this installation.')
         background_install.setup_login(base, codex, server.parent/'private_app_server.py', home is not None, check=True)
@@ -161,6 +162,7 @@ def install(home=None,install_dir=None,node=None,global_instructions=True,skip_b
     managed = not private and (not skip_background or was_managed)
     if private:
         private_app_server.require_dependencies()
+        private_app_server.websocket_client()
         background_install.require_queue(codex, private_app_server.installed_cli(), remote=True)
     if managed:
         background_install.provision(codex)
@@ -185,6 +187,7 @@ def install(home=None,install_dir=None,node=None,global_instructions=True,skip_b
     if private:
         socket = private_app_server.socket_path(target)
         socket.parent.parent.mkdir(exist_ok=True)
+        codex.mkdir(parents=True, exist_ok=True)
         private_app_server.ensure_running(codex, socket)
         background_install.setup_login(base, codex, server_dir/'private_app_server.py', home is not None)
     if managed:

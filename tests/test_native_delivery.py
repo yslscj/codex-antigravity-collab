@@ -98,6 +98,26 @@ class Native(unittest.TestCase):
         self.assertEqual(changes[1][1]['input'],[])
         self.assertNotIn('private body',str(changes))
         self.enqueue.assert_not_called()
+
+    def test_inspect_prefers_active_private_owner_over_idle_desktop(self):
+        desktop = Owner(fixture.TARGET, str(uuid.uuid4()))
+        desktop.active = False
+        env = {'CODEX_PEER_CONTROL_SOCKET': 'desktop.sock', 'CODEX_PEER_PRIVATE_APP_SERVER': 'private.sock'}
+        with patch.dict('os.environ', env), patch.object(native, 'owner', return_value=nullcontext(desktop)), \
+                patch.object(native, 'private_owner', return_value=nullcontext(self.server)) as connect:
+            self.assertEqual(native.inspect(fixture.TARGET)['activeTurnId'], self.turn)
+            connect.assert_called_once_with('private.sock')
+
+    def test_interrupt_goes_only_to_matching_private_turn(self):
+        desktop = Owner(fixture.TARGET, str(uuid.uuid4()))
+        env = {'CODEX_PEER_CONTROL_SOCKET': 'desktop.sock', 'CODEX_PEER_PRIVATE_APP_SERVER': 'private.sock'}
+        with patch.dict('os.environ', env), patch.object(native, 'owner', return_value=nullcontext(desktop)), \
+                patch.object(native, 'private_owner', return_value=nullcontext(self.server)):
+            self.assertEqual(native.deliver(self.row, enqueue=self.enqueue)[0], 'started')
+        self.assertEqual([m for m, _ in self.server.methods if m in ('turn/interrupt','turn/start')],
+                         ['turn/interrupt','turn/start'])
+        self.assertTrue(desktop.active)
+        self.enqueue.assert_not_called()
     def test_stale_turn_never_cancels_or_sends(self):
         self.row['interrupt_turn']=str(uuid.uuid4())
         self.assertEqual(self.deliver()[0],'interrupt_not_applied')
