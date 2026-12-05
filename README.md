@@ -29,6 +29,8 @@ Ask Codex to send a task to Antigravity. Let Gemini inspect the work, ask questi
 | **▤ Receipts and queues** | Preserve message IDs across retries; queue while the target is busy; avoid blind resends after uncertain delivery. |
 | **⚙ Stable runtime setup** | Detect Python/Node, prepare a fixed local Node path, and keep other existing settings during installation. |
 
+If Codex refuses to start its managed Windows daemon because the login session is elevated, the [optional private App Server setup](docs/INSTALL.zh-CN.md#uac-关闭时的可选后台接单) can run background handoffs under a reduced-privilege token without changing Windows UAC settings.
+
 ### A workflow worth trying
 
 ```text

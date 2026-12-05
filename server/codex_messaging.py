@@ -34,7 +34,8 @@ def push_pipe_missing():
 
 def prefer_inbox():
     """Use supported native delivery before considering the old desktop transport."""
-    return bool(os.environ.get('CODEX_PEER_MANAGE_DAEMON') == '1' or os.environ.get('CODEX_PEER_CONTROL_SOCKET') or native_delivery.queue_command() or push_pipe_missing())
+    return bool(os.environ.get('CODEX_PEER_MANAGE_DAEMON') == '1' or os.environ.get('CODEX_PEER_PRIVATE_APP_SERVER')
+                or os.environ.get('CODEX_PEER_CONTROL_SOCKET') or native_delivery.queue_command() or push_pipe_missing())
 
 
 NOTIFY_RETRY_DELAYS = (5, 20, 60)

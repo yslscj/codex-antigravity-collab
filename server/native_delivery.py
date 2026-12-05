@@ -1,6 +1,7 @@
 """Wake a Codex inbox via public CLI interfaces, keeping peer content in tool output."""
 import json
 import background_wake
+import private_app_server
 from contextlib import ExitStack, contextmanager
 from functools import lru_cache, partial
 import os
@@ -201,13 +202,20 @@ def _queue_flags(exe, identity):
 def queue_command():
     from codex_reader import executable
     try:
-        exe = (str(background_wake.managed_cli(os.environ['CODEX_HOME']))
-               if os.environ.get('CODEX_PEER_MANAGE_DAEMON') == '1' else executable())
+        private = os.environ.get(private_app_server.SOCKET_ENV)
+        if private:
+            exe = str(private_app_server.installed_cli())
+        elif os.environ.get('CODEX_PEER_MANAGE_DAEMON') == '1':
+            exe = str(background_wake.managed_cli(os.environ['CODEX_HOME']))
+        else:
+            exe = executable()
         stamp = Path(exe).stat()
         flags = _queue_flags(exe, (stamp.st_mtime_ns, stamp.st_size, stamp.st_ino))
+        if private and not {'--resume', '--remote'} <= flags:
+            return None
         if {'--thread', '--message'} <= flags:
             return exe, '--resume' in flags
-    except (RuntimeError, OSError, subprocess.SubprocessError):
+    except (KeyError, ValueError, RuntimeError, OSError, subprocess.SubprocessError):
         pass
     return None
 
@@ -226,6 +234,15 @@ def cli_queue(thread,notice):
     args = [exe,'queue','--thread',thread,'--message',notice]
     if can_resume:
         args.append('--resume')
+    if socket := os.environ.get(private_app_server.SOCKET_ENV):
+        if not can_resume:
+            return 'unavailable', 'The Codex CLI does not support resuming queued chats.'
+        try:
+            path = Path(socket)
+            private_app_server.ensure_running(Path(os.environ['CODEX_HOME']), path)
+        except (KeyError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+            return 'unavailable', 'Private app server unavailable before queueing. ' + redact(str(exc))[-240:]
+        args.extend(['--remote', 'unix://' + path.as_posix()])
     try:
         p=subprocess.run(args,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=12,creationflags=FLAGS)
     except OSError:

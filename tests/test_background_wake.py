@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import background_install as setup
 import background_wake as wake
 import native_delivery
+import private_app_server
 
 
 class BackgroundWake(unittest.TestCase):
@@ -98,3 +99,29 @@ class BackgroundWake(unittest.TestCase):
             start.assert_called_once_with(self.home)
             self.assertEqual(submit.call_args.args[0][-1], "--resume")
             self.assertEqual(submit.call_count, 1)
+
+    def test_private_socket_is_ready_before_queueing_and_uses_remote_resume(self):
+        socket = self.home / 'private socket' / 'control.sock'
+        env = {'CODEX_HOME': str(self.home), private_app_server.SOCKET_ENV: str(socket)}
+        with patch.dict(os.environ, env), patch.object(private_app_server, 'ensure_running') as start, patch.object(native_delivery, 'queue_command', return_value=(str(self.exe), True)), patch.object(subprocess, 'run', return_value=Mock(returncode=0, stderr='')) as submit:
+            self.assertEqual(native_delivery.cli_queue('thread', 'notice')[0], 'native_queued')
+            start.assert_called_once_with(self.home, socket)
+            self.assertEqual(submit.call_args.args[0][-3:], ['--resume', '--remote', 'unix://' + socket.as_posix()])
+            self.assertEqual(submit.call_count, 1)
+
+    def test_private_socket_failure_does_not_submit_to_queue(self):
+        socket = self.home / 'private' / 'control.sock'
+        env = {'CODEX_HOME': str(self.home), private_app_server.SOCKET_ENV: str(socket)}
+        with patch.dict(os.environ, env), patch.object(private_app_server, 'ensure_running', side_effect=ValueError('server down')), patch.object(native_delivery, 'queue_command', return_value=(str(self.exe), True)), patch.object(subprocess, 'run') as submit:
+            self.assertEqual(native_delivery.cli_queue('thread', 'notice')[0], 'unavailable')
+            submit.assert_not_called()
+
+    @unittest.skipUnless(private_app_server.HAS_WINDOWS_SUPPORT, 'Windows with optional pywin32')
+    def test_private_directory_creation_does_not_rewrite_existing_permissions(self):
+        private = self.home / 'private'
+        private_app_server.prepare_directory(private)
+        private_app_server.prepare_directory(private)
+        unrelated = self.home / 'unrelated'
+        unrelated.mkdir()
+        with self.assertRaisesRegex(ValueError, 'current Windows user'):
+            private_app_server.prepare_directory(unrelated)
