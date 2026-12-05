@@ -5,6 +5,7 @@ param(
   [string]$InstallDir,
   [switch]$Check,
   [switch]$SkipBackgroundWake,
+  [switch]$PrivateAppServer,
   [switch]$NoGlobalInstructions
 )
 $ErrorActionPreference = 'Stop'
@@ -45,6 +46,7 @@ if ($HomePath) { $arguments += @('--home',$HomePath) }
 if ($InstallDir) { $arguments += @('--install-dir',$InstallDir) }
 if ($Check) { $arguments += '--check' }
 if ($SkipBackgroundWake) { $arguments += '--skip-background-wake' }
+if ($PrivateAppServer) { $arguments += '--private-app-server' }
 if ($NoGlobalInstructions) { $arguments += '--no-global-instructions' }
 $savedErrorPreference = $ErrorActionPreference
 try {

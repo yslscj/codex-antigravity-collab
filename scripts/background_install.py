@@ -84,8 +84,10 @@ def provision(codex):
     require_queue(codex)
 
 
-def require_queue(codex):
-    result = wake.run([wake.managed_cli(codex), "queue", "--help"], codex, timeout=10)
+def require_queue(codex, executable=None, remote=False):
+    result = wake.run([executable or wake.managed_cli(codex), "queue", "--help"], codex, timeout=10)
     flags = set(result.stdout.split())
     if result.returncode or not {"--thread", "--message", "--resume"} <= flags:
         raise ValueError("The installed Codex CLI lacks queue --resume. Update OpenAI.Codex and rerun Install.ps1.")
+    if remote and "--remote" not in flags:
+        raise ValueError("The installed Codex CLI lacks queue --remote. Update Codex Desktop and rerun Install.ps1.")

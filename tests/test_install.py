@@ -2,6 +2,7 @@ import importlib.util,json,os
 from pathlib import Path
 import sqlite3,tempfile,unittest
 from contextlib import closing
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('portable_collab_installer',ROOT/'install.py')
@@ -69,5 +70,28 @@ class Tests(unittest.TestCase):
         home=Path(self.temp.name)/'missing-node'
         with self.assertRaises(ValueError):installer.install(home=home,node=home/'not-installed-node.exe')
         self.assertFalse((home/'.gemini').exists())
+
+    def test_private_mode_reinstall_preserves_choice_without_provisioning_managed_daemon(self):
+        home=Path(self.temp.name)/'private-settings'
+        cli=home/'codex.exe'
+        with patch.object(installer.private_app_server,'require_dependencies'), \
+                patch.object(installer.private_app_server,'installed_cli',return_value=cli), \
+                patch.object(installer.private_app_server,'ensure_running') as start, \
+                patch.object(installer.private_app_server,'ready',return_value=True), \
+                patch.object(installer.background_install,'setup_login') as setup, \
+                patch.object(installer.background_install,'require_queue') as queue, \
+                patch.object(installer.background_install,'provision') as managed:
+            first=installer.install(home=home,node=self.node,private_background=True)
+            second=installer.install(home=home,node=self.node)
+        self.assertEqual(first['backgroundWake'],'private-ready')
+        self.assertEqual(second['backgroundWake'],'private-ready')
+        self.assertEqual(start.call_count,2)
+        self.assertEqual(setup.call_args.args[2].name,'private_app_server.py')
+        self.assertTrue(queue.call_args.kwargs['remote'])
+        managed.assert_not_called()
+        config=json.loads((home/'.gemini/config/mcp_config.json').read_text(encoding='utf-8'))
+        env=config['mcpServers']['codex-reader']['env']
+        self.assertNotIn('CODEX_PEER_MANAGE_DAEMON',env)
+        self.assertEqual(Path(env[installer.private_app_server.SOCKET_ENV]),installer.private_app_server.socket_path(Path(first['installDir'])))
 
 if __name__=='__main__':unittest.main()
